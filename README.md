@@ -1,0 +1,45 @@
+# I miei viaggi: pianificatore
+
+Sito statico (HTML, CSS e JavaScript, senza server) per GitHub Pages. Tutto si compila dal sito: non c'è nessun file di dati da modificare a mano.
+
+## Come si usa
+
+- **Menu a sinistra**: Panoramica, viaggi in programma, viaggi fatti (un viaggio passa in "Fatti" dopo la data di ritorno, oppure quando lo imposti tu in Modifica > Generale > Stato).
+- **Nuovo viaggio**: scegli nome, date, persone e quali schede servono.
+- **Pianifica / Modifica**: compili tutto. Dai interruttori "Cosa include il viaggio" mostri o nascondi le schede (Itinerario, Voli, Treni/bus e altro, Alloggi, Costi, Da prenotare, Mappa, Altimetria, Km e tempi, Valigia, Link). Una scheda nascosta non cancella i dati e i suoi costi non contano nei totali.
+- **Fatto: vedi la dashboard**: il viaggio si presenta come dashboard, con le sole schede attive.
+- **Panoramica**: spese di tutti i viaggi fatti (totale, a testa, al giorno, per categoria) e costi previsti di quelli in programma.
+
+## Pubblicarlo su GitHub
+
+1. Su github.com crea un repository nuovo (per esempio `Viaggi`), pubblico.
+2. "Add file" > "Upload files": carica tutti i file di questa cartella (`index.html`, `config.js`, `core.js`, `calc.js`, `editor.js`, `views.js`, `main.js`, `Code.gs`, `README.md`). Fai commit.
+3. Settings > Pages: Branch `main`, cartella `/ (root)`, Save. Dopo un minuto il sito è online.
+
+## Salvataggio su Google Drive (consigliato)
+
+Senza questo passaggio i viaggi restano nel browser di quel dispositivo. Con lo script li vedi uguali da telefono e computer. Non devi creare nessuna cartella: la crea lo script, con il nome "Pianificatore viaggi (salvataggio)".
+
+1. Vai su script.google.com, "Nuovo progetto".
+2. Cancella il codice di esempio e incolla tutto il contenuto di `Code.gs`. Salva.
+3. "Distribuisci" > "Nuova distribuzione" > tipo "App web". Esegui come: **te stesso**. Chi può accedere: **Chiunque**. Distribuisci e autorizza l'accesso a Drive quando richiesto.
+4. Copia l'indirizzo dell'app web (finisce con `/exec`).
+5. Apri `config.js` su GitHub, incolla l'indirizzo in `url` e scegli un `code` qualsiasi di almeno 16 caratteri (lettere e numeri). Fai commit.
+6. Apri il sito dal computer: i dati di quel dispositivo diventano il salvataggio. Da lì in poi ogni dispositivo che apre il sito si collega da solo.
+
+In alternativa, senza toccare `config.js`: Impostazioni nel menu, incolla l'indirizzo, "Crea un nuovo codice"; sugli altri dispositivi incolli lo stesso indirizzo e codice.
+
+Se modifichi `Code.gs`, pubblica una nuova versione (Distribuisci > Gestisci distribuzioni > modifica > Nuova versione). Drive conserva da solo le versioni precedenti di `viaggi.json`.
+
+Il sito è pubblico: chi conosce l'indirizzo può vedere e modificare. La pagina chiede ai motori di ricerca di non indicizzarla. Non inserire dati sensibili (numeri di documenti, carte).
+
+## Cosa fa da solo e cosa no
+
+- **Luoghi e quote**: in ogni tappa, "Cerca" trova il luogo (OpenStreetMap), ne mette le coordinate e la quota (Open-Meteo).
+- **Strade**: per auto e bus i km e i tempi veri si calcolano da soli (servizio pubblico OSRM) e si ricordano. Per gli altri mezzi sono stime in linea d'aria con velocità medie; puoi scrivere km e ore a mano nella tappa.
+- **Cambi**: arrivano da open.er-api.com. "Blocca il cambio di oggi" lo fissa per quel viaggio; i viaggi passati si bloccano da soli.
+- **Voli**: il sito non legge i prezzi delle compagnie (li blocca). Inserisci tu le offerte di ogni tratta, lui le confronta (totale a testa con bagaglio, più economico, più veloce); il volo scelto entra nei costi.
+
+## File
+
+- `index.html`: aspetto. `core.js`: dati e salvataggio. `calc.js`: costi, km, voli. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `Code.gs`: script per Drive.
