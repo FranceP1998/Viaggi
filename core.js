@@ -37,7 +37,7 @@ const MODE_STYLE = {
 };
 const SPEED = { plane: 700, car: 70, bus: 55, train: 85, boat: 25, foot: 4.5, bike: 15 };   // km/h indicativi
 const DETOUR = { plane: 1, boat: 1.15, train: 1.2, car: 1.3, bus: 1.3, foot: 1.3, bike: 1.3 };  // da linea d'aria a strada
-const KINDS = { visit: 'Visita', move: 'Spostamento', food: 'Pasto', sleep: 'Notte', tip: 'Nota' };
+const KINDS = { visit: 'Visita', move: 'Spostamento', flight: 'Volo', food: 'Pasto', sleep: 'Notte', tip: 'Nota' };
 const TRANSPORT_TYPES = { train: 'Treno', bus: 'Bus', boat: 'Traghetto / barca', car: 'Auto a noleggio', taxi: 'Taxi / transfer', other: 'Altro' };
 const BOOK_STATUS = { todo: 'Da prenotare', booked: 'Prenotato', paid: 'Prenotato e pagato' };
 const COST_CATS = ['Voli', 'Trasporti', 'Alloggi', 'Attività', 'Ingressi', 'Pasti', 'Assicurazioni', 'Shopping', 'Altro'];

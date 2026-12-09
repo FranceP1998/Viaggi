@@ -10,6 +10,11 @@ Sito statico (HTML, CSS e JavaScript, senza server) per GitHub Pages. Tutto si c
 - **Fatto: vedi la dashboard**: il viaggio si presenta come dashboard, con le sole schede attive.
 - **Panoramica**: spese di tutti i viaggi fatti (totale, a testa, al giorno, per categoria) e costi previsti di quelli in programma.
 
+## Scaletta con orari automatici
+
+Nella scaletta di ogni giorno scrivi l'orario di **inizio** solo della prima voce e la **durata** di ognuna (per esempio `2h`, `1h30`, `45m`, `90` = 90 minuti, `1,5` = un'ora e mezza). Il sito calcola la fine (10:00 – 12:00) e la voce dopo parte da lì. Se scrivi un orario di inizio a mano su una voce, vale quello (utile per un pranzo fisso). Le voci di tipo "Nota" non contano nella catena.
+Il tipo **Volo** ha invece **Decollo** e **Atterraggio**, che compaiono come due righe; la voce dopo parte dall'atterraggio. Se atterri il giorno dopo, spunta "Atterra il giorno dopo".
+
 ## Pubblicarlo su GitHub
 
 1. Su github.com crea un repository nuovo (per esempio `Viaggi`), pubblico.
@@ -33,6 +38,16 @@ Se modifichi `Code.gs`, pubblica una nuova versione (Distribuisci > Gestisci dis
 
 Il sito è pubblico: chi conosce l'indirizzo può vedere e modificare. La pagina chiede ai motori di ricerca di non indicizzarla. Non inserire dati sensibili (numeri di documenti, carte).
 
+## Come app sul telefono (iPhone)
+
+1. Apri l'indirizzo del sito con **Safari** (deve essere Safari, non Chrome).
+2. Tocca il pulsante di condivisione (quadrato con la freccia), poi "Aggiungi alla schermata Home", poi "Aggiungi".
+3. Si apre dall'icona come un'app, a schermo intero e senza barra di Safari. Funziona anche senza rete (le ultime cose caricate restano disponibili; mappa e ricerca luoghi hanno bisogno di internet).
+
+L'app sul telefono ha una memoria sua, separata da quella di Safari: i viaggi compaiono perché si collegano a Drive. Per questo `url` e `code` in `config.js` devono essere compilati. Ogni modifica fatta sul telefono o sul computer si vede sull'altro dispositivo dopo pochi secondi, o aprendo l'app.
+
+Quando aggiorni i file su GitHub, l'app si aggiorna da sola alla prima apertura con rete (a volte serve chiuderla e riaprirla).
+
 ## Cosa fa da solo e cosa no
 
 - **Luoghi e quote**: in ogni tappa, "Cerca" trova il luogo (OpenStreetMap), ne mette le coordinate e la quota (Open-Meteo).
@@ -42,4 +57,4 @@ Il sito è pubblico: chi conosce l'indirizzo può vedere e modificare. La pagina
 
 ## File
 
-- `index.html`: aspetto. `core.js`: dati e salvataggio. `calc.js`: costi, km, voli. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `Code.gs`: script per Drive.
+- `index.html`: aspetto. `core.js`: dati e salvataggio. `calc.js`: costi, km, voli. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.

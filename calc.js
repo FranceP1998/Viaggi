@@ -113,3 +113,44 @@ async function ensureRoutes(t) {          // calcola in automatico i tragitti su
   routing[t.id] = false;
   if (changed) { save(); softRender(); }
 }
+
+/* ---------- scaletta: inizio + durata = fine, e la voce dopo parte da lì ---------- */
+const parseT = s => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+function parseDurMin(s) {                  // "2h", "1h30", "1:30", "45m", "45" (minuti), "1,5" (ore) -> minuti
+  let t = String(s == null ? '' : s).trim().toLowerCase().replace(',', '.');
+  if (!t) return null;
+  let m = t.match(/^(\d+(?:\.\d+)?)\s*(?:h|ore|ora)\s*(?:e\s*)?(\d+)?\s*(?:m|min|minuti)?$/);
+  if (m) return Math.round(parseFloat(m[1]) * 60 + (m[2] ? +m[2] : 0));
+  m = t.match(/^(\d+)\s*:\s*(\d{1,2})$/); if (m) return +m[1] * 60 + (+m[2]);
+  m = t.match(/^(\d+(?:\.\d+)?)\s*(?:m|min|minuti)$/); if (m) return Math.round(parseFloat(m[1]));
+  m = t.match(/^\d+$/); if (m) return +t;
+  m = t.match(/^\d+\.\d+$/); if (m) return Math.round(parseFloat(t) * 60);
+  return null;
+}
+function fmtClock(min) {
+  const d = Math.floor(min / 1440), mm = ((Math.round(min) % 1440) + 1440) % 1440;
+  return String(Math.floor(mm / 60)).padStart(2, '0') + ':' + String(mm % 60).padStart(2, '0') + (d > 0 ? ' (+' + d + ')' : '');
+}
+function dayTimes(items) {
+  let cur = null;                           // minuti dalla mezzanotte, dove finisce la voce precedente
+  return items.map(it => {
+    if (it.k === 'tip') return { start: parseT(it.t), end: null, dur: null, inherited: false };
+    const own = parseT(it.t), inherited = own == null && cur != null, start = own != null ? own : cur;
+    let end = null, dur = null;
+    if (it.k === 'flight') {
+      const a = parseT(it.arr);
+      if (a != null && start != null) { end = a + (it.arrNext ? 1440 : 0); if (end < start) end += 1440; }
+    } else {
+      const d = parseDurMin(it.dur);
+      if (d != null) { dur = d; if (start != null) end = start + d; }
+    }
+    cur = end;
+    return { start, end, dur, inherited };
+  });
+}
+function calcText(it, tm) {
+  if (it.k === 'tip') return '';
+  if (tm.start == null) return it.k === 'flight' ? '' : 'Scrivi l’orario di inizio qui, oppure la durata della voce prima: questa partirà da quando finisce.';
+  if (it.k === 'flight') return 'Decollo ' + fmtClock(tm.start) + (tm.end != null ? ' → atterraggio ' + fmtClock(tm.end) : '');
+  return fmtClock(tm.start) + (tm.end != null ? ' – ' + fmtClock(tm.end) : '') + (tm.inherited ? '  (parte quando finisce la voce prima)' : '') + (tm.end == null ? '  (aggiungi la durata per vedere quando finisce)' : '');
+}

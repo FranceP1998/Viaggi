@@ -35,7 +35,7 @@ function sec(t, id, title, ic, body, sub = '') {
 /* ---------- fabbriche di nuove voci ---------- */
 const NEW = {
   day: () => ({ id: uid(), region: '', title: '', desc: '', items: [], stops: [] }),
-  item: () => ({ id: uid(), t: '', k: 'visit', x: '' }),
+  item: () => ({ id: uid(), t: '', dur: '', arr: '', arrNext: false, k: 'visit', x: '' }),
   stop: () => ({ id: uid(), name: '', lat: '', lng: '', alt: '', mode: 'car', night: false, km: '', hrs: '' }),
   cost: () => ({ id: uid(), desc: '', cat: 'Altro', amt: '', cur: 'EUR', scope: 'pp', mult: 1, paid: '', day: '' }),
   book: () => ({ id: uid(), what: '', status: 'todo', opens: '', deadline: '', url: '', ref: '', notes: '' }),
@@ -121,11 +121,8 @@ function dayEd(t, d, i) {
     </div>
     ${F('Descrizione', p + '.desc', d.desc, { type: 'textarea', rows: 4, ph: 'Racconta la giornata. Una riga vuota separa i paragrafi.' })}
     <h4 class="sub">Scaletta</h4>
-    ${d.items.map((x, j) => `<div class="rowcard slim"><div class="grid items">
-      ${F('Ora', `${p}.items.${j}.t`, x.t, { type: 'time', cls: 'sm' })}
-      ${F('Tipo', `${p}.items.${j}.k`, x.k, { type: 'select', opts: optsOf(KINDS), cls: 'sm' })}
-      ${F('Cosa', `${p}.items.${j}.x`, x.x, { cls: 'grow' })}</div>${rowActs(p + '.items', j, d.items.length)}</div>`).join('')}
-    <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}${d.items.length > 1 ? btn('Ordina per orario', 'sortItems', `data-i="${i}"`, 'ghost') : ''}</div>
+    ${(() => { const tms = dayTimes(d.items); return d.items.map((x, j) => itemEd(p, x, j, d.items.length, i, tms[j])).join(''); })()}
+    <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}</div>
     <h4 class="sub">Tappe <span class="small">(per mappa, altimetria e km: dalla seconda in poi indica come arrivi dalla precedente)</span></h4>
     ${d.stops.map((s, j) => stopEd(t, p, s, j, d.stops.length)).join('')}
     <div class="inl">${addBtn('Aggiungi una tappa', p + '.stops', 'stop')}</div>
@@ -133,6 +130,21 @@ function dayEd(t, d, i) {
   </div></details>`;
 }
 
+function itemEd(p, x, j, n, di, tm) {
+  const fl = x.k === 'flight', q = `${p}.items.${j}`;
+  return `<div class="rowcard slim" data-item="${di}.${j}"><div class="rc-main"><div class="grid items">
+    ${F(fl ? 'Decollo' : 'Inizio', q + '.t', x.t, { type: 'time', cls: 'sm' })}
+    ${fl ? F('Atterraggio', q + '.arr', x.arr, { type: 'time', cls: 'sm' }) : (x.k === 'tip' ? '<span></span>' : F('Durata', q + '.dur', x.dur, { cls: 'sm', ph: 'es. 2h, 1h30, 45m' }))}
+    ${F('Tipo', q + '.k', x.k, { type: 'select', opts: optsOf(KINDS), cls: 'sm', r: true })}
+    ${F('Cosa', q + '.x', x.x, { cls: 'grow' })}
+    ${fl ? F('Atterra il giorno dopo', q + '.arrNext', x.arrNext, { type: 'check', cls: 'w-all' }) : ''}
+  </div><p class="tcalc small">${esc(calcText(x, tm))}</p></div>${rowActs(p + '.items', j, n)}</div>`;
+}
+function refreshTimes(t, di) {              // aggiorna le scritte degli orari senza ridisegnare la pagina
+  const d = t.days[di]; if (!d) return;
+  const tms = dayTimes(d.items);
+  d.items.forEach((x, j) => { const el = document.querySelector(`[data-item="${di}.${j}"] .tcalc`); if (el) el.textContent = calcText(x, tms[j]); });
+}
 function stopEd(t, dp, s, j, n) {
   const p = `${dp}.stops.${j}`;
   return `<div class="rowcard"><div class="grid">

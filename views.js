@@ -125,7 +125,15 @@ function stopsLine(t, d) {
 }
 function tlHTML(d) {
   if (!d.items.length) return '<p class="small">Nessuna scaletta.</p>';
-  return `<ul class="tl">${d.items.map(x => `<li class="k-${x.k}"><time>${esc(x.t)}</time><span class="dot"></span><span class="tx">${esc(x.x)}</span></li>`).join('')}</ul>`;
+  const tms = dayTimes(d.items), li = (k, time, html) => `<li class="k-${k}"><time>${time}</time><span class="dot"></span><span class="tx">${html}</span></li>`;
+  return `<ul class="tl">${d.items.map((x, i) => {
+    const tm = tms[i], txt = esc(x.x);
+    if (x.k === 'flight') {
+      return li('flight', tm.start != null ? fmtClock(tm.start) : '', 'Decollo' + (txt ? ': ' + txt : '')) + (tm.end != null ? li('flight', fmtClock(tm.end), 'Atterraggio' + (txt ? ': ' + txt : '')) : '');
+    }
+    const time = tm.start == null ? '' : fmtClock(tm.start) + (tm.end != null ? ' – ' + fmtClock(tm.end) : '');
+    return li(x.k, time, txt + (tm.dur != null ? ` <span class="small">· ${fmtMin(tm.dur)}</span>` : ''));
+  }).join('')}</ul>`;
 }
 
 /* ---------- voli ---------- */

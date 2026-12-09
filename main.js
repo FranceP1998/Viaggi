@@ -111,6 +111,7 @@ document.addEventListener('change', ev => {
   setPath(root, b, v);
   if (b === 'done' && v === true) lockRates(t);
   save();
+  const im = b.match(/^days\.(\d+)\.items\./); if (im && el.tagName !== 'SELECT') refreshTimes(t, +im[1]);
   // Select e caselle si aggiornano subito. I campi di testo no: ridisegnare la pagina mentre si passa a un altro campo farebbe perdere il tocco.
   if (el.dataset.r) { if (el.tagName === 'SELECT' || ty === 'check' || ty === 'done') render(); else pendingRender = true; }
 });
@@ -227,3 +228,6 @@ render();
   const lockPast = () => { let ch = false; S.trips.filter(isPast).forEach(t => { const b = JSON.stringify(t.rateOv); lockRates(t); if (JSON.stringify(t.rateOv) !== b) ch = true; }); if (ch) save(); };
   if (old) fetchRates(true).then(lockPast); else lockPast();
 })();
+
+/* ---------- app sul telefono: funziona anche senza rete ---------- */
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => { /* senza: il sito funziona lo stesso */ });
