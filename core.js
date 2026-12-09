@@ -334,7 +334,12 @@ async function connect(code, quiet) {
   try {
     const g = await api('get', { code });
     if (!g.ok) { S.sync.code = ''; toast(g.error === 'codice errato' ? 'Questo salvataggio è legato a un altro codice' : 'Non riesco a collegarmi' + (g.error ? ': ' + g.error : '')); }
-    else if (g.exists) { adopt(g.data, g.version); if (!quiet) toast('Collegato: ho caricato i viaggi salvati su Drive'); }
+    else if (g.exists) {                                             // i viaggi già presenti su questo dispositivo non si perdono: si aggiungono a quelli di Drive
+      const mine = S.trips.filter(t => !((g.data && g.data.trips) || []).some(r => r.id === t.id));
+      adopt(g.data, g.version);
+      if (mine.length) { S.trips.push(...mine); save(); await push(); }
+      if (!quiet) toast('Collegato: ho caricato i viaggi salvati su Drive');
+    }
     else { await push(); if (!quiet) toast('Collegato: i viaggi sono ora salvati su Drive'); }
   } catch (e) { S.sync.status = 'offline'; if (!quiet) toast('Non riesco a collegarmi: controlla la connessione'); }
   save(); render();

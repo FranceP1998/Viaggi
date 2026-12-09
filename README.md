@@ -38,7 +38,7 @@ Il sito calcola per ogni offerta × tariffa il totale con le tue scelte, ti dice
 ## Pubblicarlo su GitHub
 
 1. Su github.com crea un repository nuovo (per esempio `Viaggi`), pubblico.
-2. "Add file" > "Upload files": carica tutti i file di questa cartella (`index.html`, `config.js`, `core.js`, `flights.js`, `calc.js`, `editor.js`, `views.js`, `main.js`, `Code.gs`, `README.md`). Fai commit.
+2. "Add file" > "Upload files": carica tutti i file di questa cartella (`index.html`, `config.js`, `core.js`, `flights.js`, `calc.js`, `editor.js`, `views.js`, `main.js`, `manifest.webmanifest`, `sw.js`, `icons/`, `README.md`). Fai commit.
 3. Settings > Pages: Branch `main`, cartella `/ (root)`, Save. Dopo un minuto il sito è online.
 
 ## Salvataggio su Google Drive (consigliato)
@@ -49,8 +49,8 @@ Senza questo passaggio i viaggi restano nel browser di quel dispositivo. Con lo 
 2. Cancella il codice di esempio e incolla tutto il contenuto di `Code.gs`. Salva.
 3. "Distribuisci" > "Nuova distribuzione" > tipo "App web". Esegui come: **te stesso**. Chi può accedere: **Chiunque**. Distribuisci e autorizza l'accesso a Drive quando richiesto.
 4. Copia l'indirizzo dell'app web (finisce con `/exec`).
-5. Apri `config.js` su GitHub, incolla l'indirizzo in `url` e scegli un `code` qualsiasi di almeno 16 caratteri (lettere e numeri). Fai commit.
-6. Apri il sito dal computer: i dati di quel dispositivo diventano il salvataggio. Da lì in poi ogni dispositivo che apre il sito si collega da solo.
+5. Apri `config.js`, incolla l'indirizzo tra gli apici di `url` (il `code` è già compilato). Fai commit e sync.
+6. Apri il sito una volta dal dispositivo che ha già i tuoi viaggi (per esempio il telefono): i viaggi vanno su Drive. Da lì in poi ogni dispositivo che apre il sito si collega da solo e scarica i viaggi, anche se reinstalli l'app. I viaggi già presenti su un dispositivo non si perdono: si aggiungono a quelli di Drive.
 
 In alternativa, senza toccare `config.js`: Impostazioni nel menu, incolla l'indirizzo, "Crea un nuovo codice"; sugli altri dispositivi incolli lo stesso indirizzo e codice.
 
