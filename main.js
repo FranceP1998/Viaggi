@@ -65,8 +65,8 @@ function openSettings() {
     <div class="inl" style="margin-top:18px"><button type="button" class="btn" data-a="closeDlg">Chiudi</button></div>`);
 }
 async function openPlaceSearch(path) {
-  const stop = getPath(curTrip(), path);
-  openDlg(`<form data-form="geo" data-p="${path}"><h3 class="disp">Cerca il luogo</h3><div class="inl"><input type="text" name="q" value="${esc(stop.name)}" style="flex:1;min-width:200px" autofocus placeholder="es. Machu Picchu, Perù"><button class="btn" type="submit">Cerca</button></div>
+  const stop = getPath(curTrip(), path), pre = /^stays\./.test(path) ? [stop.name, stop.city].filter(Boolean).join(' ') : stop.name;
+  openDlg(`<form data-form="geo" data-p="${path}"><h3 class="disp">Cerca il luogo</h3><div class="inl"><input type="text" name="q" value="${esc(pre)}" style="flex:1;min-width:200px" autofocus placeholder="es. Machu Picchu, Perù"><button class="btn" type="submit">Cerca</button></div>
     <ul class="results" id="georesults"></ul><p class="small">Aggiungi lo Stato per essere più preciso. La quota arriva in automatico.</p><button type="button" class="btn ghost sm" data-a="closeDlg">Chiudi</button></form>`);
 }
 let GEO = { p: '', list: [] };
@@ -193,11 +193,18 @@ document.addEventListener('click', async ev => {
     case 'geo': openPlaceSearch(D.p); break;
     case 'pickPlace': {
       const r = GEO.list[+D.i], tt = curTrip(), s = getPath(tt, GEO.p);
-      s.name = (r.name || r.display_name.split(',')[0]).trim(); s.lat = +(+r.lat).toFixed(5); s.lng = +(+r.lon).toFixed(5);
+      const nm = (r.name || r.display_name.split(',')[0]).trim();
+      if (/^stays\./.test(GEO.p)) { if (!s.city) s.city = (r.display_name.split(',')[1] || '').trim(); } else s.name = nm;
+      s.lat = +(+r.lat).toFixed(5); s.lng = +(+r.lon).toFixed(5);
       dlg.close(); save(); render();
       const alt = await elevationAt(s.lat, s.lng);
-      if (alt != null) { s.alt = alt; save(); render(); toast(s.name + ': ' + nf0.format(alt) + ' m'); } else toast('Luogo aggiunto: la quota non è disponibile, scrivila a mano');
+      if (alt != null) { s.alt = alt; save(); render(); toast(nm + ': ' + nf0.format(alt) + ' m'); } else toast('Luogo aggiunto: la quota non è disponibile, scrivila a mano');
       break;
+    }
+    case 'togglePaid': {
+      const l = totals(t).lines.find(x => x.id === D.id); if (!l) break;
+      l.ref.paid = l.isPaid ? '' : +((l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1)).toFixed(2);
+      save(); render(); break;
     }
     case 'rates': await fetchRates(false); if (dlg.open) openSettings(); break;
     case 'lockRates': lockRates(t); save(); render(); toast('Cambio bloccato'); break;

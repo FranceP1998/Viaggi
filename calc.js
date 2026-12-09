@@ -20,18 +20,19 @@ function flightRows(t, leg) {
 const stayNights = s => { const a = parseISO(s.in), b = parseISO(s.out); return a && b && b > a ? daysBetween(a, b) : 0; };
 
 /* ---------- righe di costo (manuali + automatiche dagli altri moduli) ---------- */
+const dayIdOf = (t, iso) => { const i = dayIdxOf(t, iso); return i >= 0 ? t.days[i].id : ''; };
 function linesOf(t) {
   const L = [], M = t.modules;
   const push = l => { if (l.amt != null || l.paid != null) L.push(l); };
   if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: num(c.mult) || 1, paid: num(c.paid), day: c.day, ref: c }));
   if (M.flights) t.flights.legs.forEach(leg => {
     const o = leg.opts.find(x => x.id === leg.chosen);
-    if (o && has(o.price)) push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: (leg.name || 'Tratta') + ': ' + (o.airline || 'volo'), amt: flightTotal(leg, o), cur: o.cur || 'EUR', scope: o.scope || 'pp', mult: 1, paid: num(o.paid), ref: o });
+    if (o && has(o.price)) push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: (leg.name || 'Tratta') + ': ' + (o.airline || 'volo'), amt: flightTotal(leg, o), cur: o.cur || 'EUR', scope: o.scope || 'pp', mult: 1, paid: num(o.paid), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
-  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), ref: x }));
+  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), day: dayIdOf(t, x.date), ref: x }));
   if (M.stays) t.stays.forEach(x => {
     const n = stayNights(x), p = num(x.price);
-    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, paid: num(x.paid), ref: x });
+    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, paid: num(x.paid), day: dayIdOf(t, x.in), ref: x });
   });
   return L;
 }
@@ -63,7 +64,7 @@ function deadlineChip(b) {
 
 /* ---------- itinerario: tappe, tragitti, km, quote ---------- */
 function legsOf(t) {
-  const st = []; t.days.forEach((d, di) => d.stops.forEach(s => st.push({ s, di })));
+  const st = []; t.days.forEach((d, di) => dayStops(t, di).forEach(s => st.push({ s, di })));
   const legs = [];
   for (let i = 1; i < st.length; i++) legs.push({ a: st[i - 1].s, b: st[i].s, di: st[i].di, mode: st[i].s.mode || 'car' });
   return legs;
@@ -92,7 +93,7 @@ function kmByDay(t) {
 }
 function elevPoints(t) {
   const pts = []; let cum = 0, first = true, prev = null;
-  t.days.forEach((d, di) => d.stops.forEach(s => {
+  t.days.forEach((d, di) => dayStops(t, di).forEach(s => {
     if (!first) { const i = legInfo(t, { a: prev, b: s, mode: s.mode || 'car' }); if (i.km != null) cum += i.km; }
     first = false; prev = s;
     if (has(s.alt)) pts.push({ x: cum, y: +s.alt, name: s.name || '?', night: !!s.night, di });
@@ -153,4 +154,50 @@ function calcText(it, tm) {
   if (tm.start == null) return it.k === 'flight' ? '' : 'Scrivi l’orario di inizio qui, oppure la durata della voce prima: questa partirà da quando finisce.';
   if (it.k === 'flight') return 'Decollo ' + fmtClock(tm.start) + (tm.end != null ? ' → atterraggio ' + fmtClock(tm.end) : '');
   return fmtClock(tm.start) + (tm.end != null ? ' – ' + fmtClock(tm.end) : '') + (tm.inherited ? '  (parte quando finisce la voce prima)' : '') + (tm.end == null ? '  (aggiungi la durata per vedere quando finisce)' : '');
+}
+
+/* ---------- collegamenti automatici: voli, trasporti e alloggi finiscono nell'itinerario ---------- */
+function dayIdxOf(t, iso) {
+  const s = startDate(t), d = parseISO(iso);
+  if (!s || !d || !t.days.length) return -1;
+  const i = daysBetween(s, d); return i >= 0 && i < t.days.length ? i : -1;
+}
+function autoItems(t) {
+  const L = [], M = t.modules; if (!M.itin) return L;
+  if (M.flights) t.flights.legs.forEach(leg => {
+    const o = leg.opts.find(x => x.id === leg.chosen); if (!o) return;
+    const dd = (o.dep || '').slice(0, 10) || leg.date, ad = (o.arr || '').slice(0, 10) || dd;
+    const to = o.to || leg.to, route = [o.airline, [o.from || leg.from, to].filter(Boolean).join(' → ')].filter(Boolean).join(' · ');
+    const i1 = dayIdxOf(t, dd), i2 = dayIdxOf(t, ad);
+    if (i1 >= 0) L.push({ di: i1, start: parseT((o.dep || '').slice(11)), k: 'flight', src: 'Voli', text: 'Decollo: ' + route + (o.stops ? ' · ' + o.stops : ''), pos: 'end' });
+    if (i2 >= 0) L.push({ di: i2, start: parseT((o.arr || '').slice(11)), k: 'flight', src: 'Voli', text: 'Atterraggio' + (to ? ' a ' + to : ''), pos: 'end' });
+  });
+  if (M.transport) t.transport.forEach(x => {
+    const i = dayIdxOf(t, x.date); if (i < 0) return;
+    const s = parseT(x.dep); let e = parseT(x.arr); if (e != null && s != null && e < s) e += 1440;
+    L.push({ di: i, start: s, end: e, k: 'move', src: 'Trasporti', text: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?') + (x.operator ? ' · ' + x.operator : ''), pos: 'end' });
+  });
+  if (M.stays) t.stays.forEach(x => {
+    const a = dayIdxOf(t, x.in); if (a < 0) return;
+    const o = parseISO(x.out), b = o ? daysBetween(startDate(t), o) : a + 1, nm = (x.name || 'Alloggio') + (x.city ? ', ' + x.city : '');
+    L.push({ di: a, start: null, k: 'sleep', src: 'Alloggi', text: 'Check-in e notte: ' + nm, pos: 'end' });
+    for (let d = a + 1; d < b && d < t.days.length; d++) L.push({ di: d, start: null, k: 'sleep', src: 'Alloggi', text: 'Notte: ' + nm, pos: 'end' });
+    if (b > a && b < t.days.length) L.push({ di: b, start: null, k: 'sleep', src: 'Alloggi', text: 'Check-out: ' + nm, pos: 'start' });
+  });
+  return L;
+}
+function dayStops(t, di) {                 // tappe del giorno: quelle scritte + gli alloggi con posizione
+  const st = t.days[di].stops.map(s => ({ ...s }));
+  if (!t.modules.stays) return st;
+  t.stays.forEach(sy => {
+    if (!hasLL(sy)) return;
+    const a = dayIdxOf(t, sy.in); if (a < 0) return;
+    const o = parseISO(sy.out), b = o ? daysBetween(startDate(t), o) : a + 1;
+    if (di < a || di >= Math.max(b, a + 1)) return;
+    const P = { lat: +sy.lat, lng: +sy.lng };
+    const near = st.find(s => hasLL(s) && hav({ lat: +s.lat, lng: +s.lng }, P) < 3);
+    if (near) { near.night = true; return; }
+    if (di === a || st.length) st.push({ id: 'sy' + sy.id + '_' + di, name: sy.name || 'Alloggio', lat: sy.lat, lng: sy.lng, alt: sy.alt, mode: 'car', night: true, km: '', hrs: '', derived: true });
+  });
+  return st;
 }

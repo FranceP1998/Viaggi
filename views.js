@@ -115,19 +115,32 @@ function itinView(t) {
       <span class="dn">Giorno ${i + 1}<span class="dd">${dt ? fmtDate(dt) : ''}</span></span>
       <span class="dt">${esc(d.title) || 'Giorno ' + (i + 1)}${d.region ? `<span class="dp">${esc(d.region)}</span>` : ''}</span>
       <span class="dc">${cost ? eur(cost) : ''}${d.stops.some(s => has(s.alt)) ? `<small>${Math.round(Math.max(...d.stops.filter(s => has(s.alt)).map(s => +s.alt)))} m max</small>` : ''}</span></summary>
-      <div class="day-body"><div class="cols"><div class="desc">${paras(d.desc) || '<p class="small">Nessuna descrizione.</p>'}${stopsLine(t, d)}</div>
-      <div>${tlHTML(d)}</div></div></div></details>`;
+      <div class="day-body"><div class="cols"><div class="desc">${paras(d.desc) || '<p class="small">Nessuna descrizione.</p>'}${stopsLine(t, i)}</div>
+      <div>${tlHTML(t, d, i)}</div></div></div></details>`;
   }).join('');
 }
-function stopsLine(t, d) {
-  if (!d.stops.length) return '';
-  return `<p class="stopsline">${d.stops.map(s => `<span class="stopchip${s.night ? ' night' : ''}">${s.night ? icon('moon', 13) : icon('pin', 13)} ${esc(s.name || '?')}${has(s.alt) ? ` <small>${nf0.format(+s.alt)} m</small>` : ''}</span>`).join('')}</p>`;
+function stopsLine(t, di) {
+  const stops = dayStops(t, di);
+  if (!stops.length) return '';
+  return `<p class="stopsline">${stops.map(s => `<span class="stopchip${s.night ? ' night' : ''}">${s.night ? icon('moon', 13) : icon('pin', 13)} ${esc(s.name || '?')}${has(s.alt) ? ` <small>${nf0.format(+s.alt)} m</small>` : ''}</span>`).join('')}</p>`;
 }
-function tlHTML(d) {
-  if (!d.items.length) return '<p class="small">Nessuna scaletta.</p>';
-  const tms = dayTimes(d.items), li = (k, time, html) => `<li class="k-${k}"><time>${time}</time><span class="dot"></span><span class="tx">${html}</span></li>`;
-  return `<ul class="tl">${d.items.map((x, i) => {
-    const tm = tms[i], txt = esc(x.x);
+function tlHTML(t, d, di) {
+  const auto = autoItems(t).filter(a => a.di === di);
+  if (!d.items.length && !auto.length) return '<p class="small">Nessuna scaletta.</p>';
+  const tms = dayTimes(d.items), li = (k, time, html, cls) => `<li class="k-${k}${cls ? ' ' + cls : ''}"><time>${time}</time><span class="dot"></span><span class="tx">${html}</span></li>`;
+  const rows = d.items.map((x, i) => ({ man: x, tm: tms[i] }));
+  const at = r => r.auto ? r.auto.start : r.tm.start;
+  auto.filter(a => a.start != null).sort((a, b) => a.start - b.start).forEach(a => {
+    let pos = rows.findIndex(r => at(r) != null && at(r) > a.start); if (pos < 0) pos = rows.length; rows.splice(pos, 0, { auto: a });
+  });
+  auto.filter(a => a.start == null && a.pos === 'start').reverse().forEach(a => rows.unshift({ auto: a }));
+  auto.filter(a => a.start == null && a.pos !== 'start').forEach(a => rows.push({ auto: a }));
+  return `<ul class="tl">${rows.map(r => {
+    if (r.auto) {
+      const a = r.auto, time = a.start == null ? '' : fmtClock(a.start) + (a.end != null ? ' – ' + fmtClock(a.end) : '');
+      return li(a.k, time, esc(a.text) + ` <span class="small">· ${a.src}</span>`, 'auto');
+    }
+    const x = r.man, tm = r.tm, txt = esc(x.x);
     if (x.k === 'flight') {
       return li('flight', tm.start != null ? fmtClock(tm.start) : '', 'Decollo' + (txt ? ': ' + txt : '')) + (tm.end != null ? li('flight', fmtClock(tm.end), 'Atterraggio' + (txt ? ': ' + txt : '')) : '');
     }
@@ -190,7 +203,7 @@ function costsView(t, T) {
     <tr><td>A testa (${t.people})</td><td>${eur(T.perPerson)}</td></tr>${T.perDay ? `<tr><td>Al giorno</td><td>${eur(T.perDay)}</td></tr>` : ''}</table></div></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Voce</th><th class="r">Importo</th><th class="r">Totale €</th><th></th></tr></thead><tbody>
   ${Object.keys(groups).sort().map(c => `<tr class="sum"><td colspan="2">${esc(c)}</td><td class="r">${eur(sum(groups[c], l => l.eur))}</td><td></td></tr>` + groups[c].map(l => `<tr class="${l.isPaid ? 'paid' : ''}"><td>${esc(l.desc)}${l.day ? ` <span class="small">(giorno ${t.days.findIndex(d => d.id === l.day) + 1})</span>` : ''}</td>
-    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}</td><td>${l.isPaid ? '<span class="chip ok">pagato</span>' : '<span class="chip todo">stima</span>'}</td></tr>`).join('')).join('')}
+    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button></td></tr>`).join('')).join('')}
   </tbody></table></div>`;
 }
 
@@ -223,7 +236,7 @@ function linksView(t) {
 
 /* ---------- mappa ---------- */
 function mapView(t) {
-  const pts = t.days.flatMap(d => d.stops).filter(hasLL);
+  const pts = t.days.flatMap((d, di) => dayStops(t, di)).filter(hasLL);
   if (pts.length < 1) return emptyTab('Servono tappe con un luogo (usa “Cerca” nelle tappe di ogni giorno).');
   const legs = legsOf(t).filter(l => hasLL(l.a) && hasLL(l.b));
   const used = [...new Set(legs.map(l => l.mode))];
@@ -241,7 +254,7 @@ function initMap(t) {
   LMAP = L.map(el, { scrollWheelZoom: false });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(LMAP);
   const all = []; let n = 0; const cache = geoCache();
-  t.days.forEach((d, di) => d.stops.forEach(s => {
+  t.days.forEach((d, di) => dayStops(t, di).forEach(s => {
     if (!hasLL(s)) return; n++;
     const ll = [+s.lat, +s.lng]; all.push(ll);
     const ic = L.divIcon({ className: 'mk', html: `<div class="mk-in${s.night ? ' night' : ''}">${n}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });

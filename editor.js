@@ -42,7 +42,7 @@ const NEW = {
   leg: () => ({ id: uid(), name: '', from: '', to: '', date: '', needHold: false, chosen: null, opts: [] }),
   opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', stops: '', dur: '', cabin: true, hold: false, holdFee: '', price: '', cur: 'EUR', scope: 'pp', link: '', notes: '', paid: '', ref: '' }),
   transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
-  stay: () => ({ id: uid(), name: '', city: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', ref: '', url: '', address: '', notes: '', paid: '' }),
+  stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
   link: () => ({ id: uid(), label: '', url: '', note: '' })
 };
@@ -120,6 +120,7 @@ function dayEd(t, d, i) {
       ${F('Zona / tappa principale', p + '.region', d.region, { list: 'regions', r: true, ph: 'es. Cusco' })}
     </div>
     ${F('Descrizione', p + '.desc', d.desc, { type: 'textarea', rows: 4, ph: 'Racconta la giornata. Una riga vuota separa i paragrafi.' })}
+    ${autoBox(t, i)}
     <h4 class="sub">Scaletta</h4>
     ${(() => { const tms = dayTimes(d.items); return d.items.map((x, j) => itemEd(p, x, j, d.items.length, i, tms[j])).join(''); })()}
     <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}</div>
@@ -130,6 +131,11 @@ function dayEd(t, d, i) {
   </div></details>`;
 }
 
+function autoBox(t, di) {
+  const a = autoItems(t).filter(x => x.di === di);
+  if (!a.length) return '';
+  return `<div class="autobox"><b>Inserito in automatico dagli altri moduli</b><ul>${a.map(x => `<li>${x.start != null ? fmtClock(x.start) + (x.end != null ? ' – ' + fmtClock(x.end) : '') + ' · ' : ''}${esc(x.text)} <span class="small">(${x.src})</span></li>`).join('')}</ul></div>`;
+}
 function itemEd(p, x, j, n, di, tm) {
   const fl = x.k === 'flight', q = `${p}.items.${j}`;
   return `<div class="rowcard slim" data-item="${di}.${j}"><div class="rc-main"><div class="grid items">
@@ -175,7 +181,8 @@ const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'selec
 const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es. Hotel Casa Andina' }) + F('Città', p + '.city', x.city) + F('Check-in', p + '.in', x.in, { type: 'date', r: true }) + F('Check-out', p + '.out', x.out, { type: 'date', r: true })
   + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), cls: 'sm' })
   + F('Importo riferito a', p + '.scope', x.scope, { type: 'select', opts: [['sh', 'tutti insieme'], ['pp', 'ogni persona']] }) + F('A che punto sei', p + '.status', x.status, { type: 'select', opts: statusOpts, r: true })
-  + F('Pagato (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' }) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' }) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' })
+  + F('Pagato (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' }) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
+  + `<div class="f"><span>Posizione sulla mappa</span><div class="inl tight"><button type="button" class="btn sm" data-a="geo" data-p="${p}">${icon('search', 15)} Cerca</button><span class="small">${hasLL(x) ? 'trovata' : 'non impostata'}</span></div></div>` + F('Latitudine', p + '.lat', x.lat, { num: true, cls: 'sm' }) + F('Longitudine', p + '.lng', x.lng, { num: true, cls: 'sm' }) + F('Quota (m)', p + '.alt', x.alt, { num: true, cls: 'sm' }) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' })
   + (stayNights(x) ? `<p class="small w-all">${stayNights(x)} notti</p>` : '');
 const packRow = (t, x, p) => F('Fatto', p + '.done', x.done, { type: 'check' }) + F('Oggetto', p + '.text', x.text, { cls: 'w2' }) + F('Gruppo', p + '.group', x.group, { ph: 'es. Documenti, Abbigliamento' });
 const linkRow = (t, x, p) => F('Nome', p + '.label', x.label, { cls: 'w2' }) + F('Indirizzo', p + '.url', x.url, { type: 'url', cls: 'w2' }) + F('Nota', p + '.note', x.note, { cls: 'w2' });

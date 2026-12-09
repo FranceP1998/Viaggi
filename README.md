@@ -15,6 +15,16 @@ Sito statico (HTML, CSS e JavaScript, senza server) per GitHub Pages. Tutto si c
 Nella scaletta di ogni giorno scrivi l'orario di **inizio** solo della prima voce e la **durata** di ognuna (per esempio `2h`, `1h30`, `45m`, `90` = 90 minuti, `1,5` = un'ora e mezza). Il sito calcola la fine (10:00 – 12:00) e la voce dopo parte da lì. Se scrivi un orario di inizio a mano su una voce, vale quello (utile per un pranzo fisso). Le voci di tipo "Nota" non contano nella catena.
 Il tipo **Volo** ha invece **Decollo** e **Atterraggio**, che compaiono come due righe; la voce dopo parte dall'atterraggio. Se atterri il giorno dopo, spunta "Atterra il giorno dopo".
 
+## Voli, trasporti e alloggi vanno da soli nell'itinerario e nei costi
+
+Compili una volta sola nei moduli **Voli**, **Treni e bus**, **Alloggi** (con le date) e il sito li usa dappertutto:
+- **Itinerario**: il volo scelto compare come "Decollo" e "Atterraggio" con gli orari e lo scalo; il treno/bus con partenza e arrivo; l'hotel come "Check-in e notte", "Notte" nei giorni in mezzo e "Check-out". Queste righe sono segnate "automatico" e non toccano la catena degli orari che scrivi tu. In "Pianifica", dentro ogni giorno, c'è il riquadro azzurro con l'elenco di quello che arriva dagli altri moduli.
+- **Costi**: ogni prezzo entra subito come **da pagare**. Nella tabella dei costi premi **segna pagato** (o **annulla**) sulla riga; il sito compila "Pagato" per te.
+- **Mappa, dislivello, km**: per l'alloggio premi **Cerca** nella scheda dell'hotel (o inserisci le coordinate). Da quel momento l'hotel è una tappa della mappa nei giorni in cui dormi lì. Se nello stesso giorno hai già una tappa a meno di 3 km, quella viene solo segnata come "notte".
+- **I voli non sono sulla mappa**: gli aeroporti non hanno coordinate. Per vedere il percorso aggiungi una tappa.
+
+**Mappa e testo libero.** La mappa legge solo le **Tappe** con posizione, non il testo della scaletta. Se scrivi "trasferimento da Marrakech a Tangeri" nella scaletta resta testo. Per averlo sulla mappa: nel giorno aggiungi la tappa "Tangeri", premi **Cerca** e scegli "Come ci arrivi" (Auto/Bus/Treno). Il tragitto e i km si calcolano da soli.
+
 ## Pubblicarlo su GitHub
 
 1. Su github.com crea un repository nuovo (per esempio `Viaggi`), pubblico.
