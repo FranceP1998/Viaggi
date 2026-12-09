@@ -25,10 +25,20 @@ Compili una volta sola nei moduli **Voli**, **Treni e bus**, **Alloggi** (con le
 
 **Mappa e testo libero.** La mappa legge solo le **Tappe** con posizione, non il testo della scaletta. Se scrivi "trasferimento da Marrakech a Tangeri" nella scaletta resta testo. Per averlo sulla mappa: nel giorno aggiungi la tappa "Tangeri", premi **Cerca** e scegli "Come ci arrivi" (Auto/Bus/Treno). Il tragitto e i km si calcolano da soli.
 
+## Voli: scali, fusi orari, tariffe ed extra
+
+Dentro una tratta aggiungi le **offerte** (una per ogni volo che trovi). Per ogni offerta:
+- **Da / A**: i codici aeroporto (TRN, RAK…) e gli orari di partenza e arrivo, **sempre all'ora locale** dei due aeroporti, come li vedi sul biglietto.
+- **Scali**: da "Nessuno scalo" a "Più di 3". Per ogni scalo scrivi l'aeroporto, l'arrivo e la ripartenza. Il sito calcola la durata di ogni tratto, la sosta e la **durata totale**, tenendo conto dei fusi orari e dell'ora legale del giorno in cui voli. Se un aeroporto non è nel suo elenco ti chiede il fuso (per esempio `Europe/Rome`) e lo ricorda. I fusi vengono dal browser, quindi seguono le regole in vigore (il Marocco, per esempio, dal 20 settembre 2026 è su UTC+0 fisso).
+- **Tariffe**: "Aggiungi tariffa" quante ne vuoi (Base, Light, Smart…, il nome lo scrivi tu). Per ognuna: prezzo **a testa**, se includono bagaglio a mano, stiva e posto scelto, e quanto costa **aggiungerli** (a pezzo; il posto a persona). C'è anche una nota libera su cosa è incluso.
+- **Cosa vuoi portare** (per tratta): quanti bagagli a mano, quanti in stiva, quanti posti scelti, **in totale**. Per esempio 1 stiva su 2 persone: paghi un solo extra. Se la tariffa lo include già, non paghi nulla.
+
+Il sito calcola per ogni offerta × tariffa il totale con le tue scelte, ti dice quale **conviene** e di quanto, e puoi cambiare i numeri anche dalla dashboard per provare. "Scegli" sceglie offerta e tariffa insieme: da lì partono itinerario (decollo, atterraggio e scali con gli orari) e costi (una riga "da pagare" con il dettaglio).
+
 ## Pubblicarlo su GitHub
 
 1. Su github.com crea un repository nuovo (per esempio `Viaggi`), pubblico.
-2. "Add file" > "Upload files": carica tutti i file di questa cartella (`index.html`, `config.js`, `core.js`, `calc.js`, `editor.js`, `views.js`, `main.js`, `Code.gs`, `README.md`). Fai commit.
+2. "Add file" > "Upload files": carica tutti i file di questa cartella (`index.html`, `config.js`, `core.js`, `flights.js`, `calc.js`, `editor.js`, `views.js`, `main.js`, `Code.gs`, `README.md`). Fai commit.
 3. Settings > Pages: Branch `main`, cartella `/ (root)`, Save. Dopo un minuto il sito è online.
 
 ## Salvataggio su Google Drive (consigliato)
@@ -67,4 +77,4 @@ Quando aggiorni i file su GitHub, l'app si aggiorna da sola alla prima apertura 
 
 ## File
 
-- `index.html`: aspetto. `core.js`: dati e salvataggio. `calc.js`: costi, km, voli. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.
+- `index.html`: aspetto. `core.js`: dati e salvataggio. `flights.js`: scali, fusi orari, tariffe. `calc.js`: costi, km, itinerario automatico. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.

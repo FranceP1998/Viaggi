@@ -153,11 +153,12 @@ function tlHTML(t, d, di) {
 function flightsView(t) {
   if (!t.flights.legs.length) return emptyTab('Nessuna tratta ancora.');
   return t.flights.legs.map(l => {
-    const o = l.opts.find(x => x.id === l.chosen);
+    const o = l.opts.find(x => x.id === l.chosen), f = o && chosenFare(o), s = o && flightSegs(t, o), n = o ? (o.via || []).length : 0;
+    const noPrice = l.opts.filter(x => !pricedFares(x).length).length;
     return `<div class="legcard"><h3 class="disp">${icon('plane', 20)} ${esc(l.name || 'Tratta')} <span class="small">${esc([l.from, l.to].filter(Boolean).join(' → '))}${l.date ? ' · ' + fmtDateLong(parseISO(l.date)) : ''}</span></h3>
-      ${o ? `<p class="okline">${icon('check', 16)} Scelto: <b>${esc(o.airline || 'volo')}</b>${o.dep ? ', ' + fmtDT(o.dep) : ''}${o.ref ? ' · codice ' + esc(o.ref) : ''}${o.paid ? ' · <span class="paidtag">pagato</span>' : ''}</p>` : '<p class="small">Non hai ancora scelto un volo.</p>'}
+      ${o ? `<p class="okline">${icon('check', 16)} Scelto: <b>${esc(o.airline || 'volo')}</b>${f ? ' · ' + esc(fareName(f)) : ''}${o.dep ? ', ' + fmtDT(o.dep) : ''}${n ? ' · ' + n + (n === 1 ? ' scalo' : ' scali') : ''}${s && s.total != null && !s.bad ? ' · ' + fmtMin(s.total) : ''}${o.ref ? ' · codice ' + esc(o.ref) : ''}${o.paid ? ' · <span class="paidtag">pagato</span>' : ''}</p>` : '<p class="small">Non hai ancora scelto un volo.</p>'}
       ${flightCompare(t, l, false)}
-      ${l.opts.some(x => !has(x.price)) ? `<p class="small">${l.opts.filter(x => !has(x.price)).length} offerte senza prezzo non sono nel confronto.</p>` : ''}</div>`;
+      ${noPrice ? `<p class="small">${noPrice} offerte senza prezzo non sono nel confronto.</p>` : ''}</div>`;
   }).join('');
 }
 

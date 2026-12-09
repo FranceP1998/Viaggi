@@ -109,13 +109,28 @@ document.addEventListener('change', ev => {
   } else if (ty === 'done') { v = el.value === 'yes' ? true : el.value === 'no' ? false : null; }
   else v = el.value;
   setPath(root, b, v);
+  if (/\.nstops$/.test(b)) {                                     // adegua l'elenco degli scali
+    const o = getPath(root, b.replace(/\.nstops$/, '')), n = Math.max(0, Math.min(4, +v || 0)); o.nstops = n;
+    while (o.via.length < n) o.via.push(NEW.via()); o.via.length = n;
+  }
+  if (/^tz\./.test(b)) setPath(root, b, String(v).trim());
   if (b === 'done' && v === true) lockRates(t);
   save();
+  if (/^(flights|tz)\./.test(b) || b === 'people') softFlights(t);
   const im = b.match(/^days\.(\d+)\.items\./); if (im && el.tagName !== 'SELECT') refreshTimes(t, +im[1]);
   // Select e caselle si aggiornano subito. I campi di testo no: ridisegnare la pagina mentre si passa a un altro campo farebbe perdere il tocco.
   if (el.dataset.r) { if (el.tagName === 'SELECT' || ty === 'check' || ty === 'done') render(); else pendingRender = true; }
 });
 let pendingRender = false;
+function softFlights(t) {                                         // aggiorna riepiloghi e confronti senza toccare i campi
+  document.querySelectorAll('[data-soft]').forEach(el => {
+    const d = el.dataset, leg = t.flights.legs.find(l => l.id === d.leg); if (!leg) return;
+    const o = leg.opts.find(x => x.id === d.opt);
+    if (d.soft === 'cmp') el.innerHTML = cmpInner(t, leg);
+    else if (o && d.soft === 'sum') el.innerHTML = flightSum(t, o);
+    else if (o && d.soft === 'fare') { const f = o.fares.find(x => x.id === d.fare); if (f) el.innerHTML = fareTot(t, leg, o, f); }
+  });
+}
 function refreshCurSelects(t) {
   document.querySelectorAll('select[data-b$=".cur"]').forEach(sel => {
     const v = sel.value; sel.innerHTML = curOpts(t).map(([c, l]) => `<option value="${c}"${c === v ? ' selected' : ''}>${l}</option>`).join('');
@@ -172,6 +187,7 @@ document.addEventListener('click', async ev => {
       const arr = getPath(t, D.p), i = +D.i, x = arr[i];
       arr.splice(i, 1);
       if (D.p === 'days') t.costs.forEach(c => { if (c.day === x.id) c.day = ''; });
+      if (/\.fares$/.test(D.p)) { const o = getPath(t, D.p.replace(/\.fares$/, '')); if (o.fare === x.id) o.fare = ''; }
       if (/\.opts$/.test(D.p)) { const leg = getPath(t, D.p.replace(/\.opts$/, '')); if (leg.chosen === x.id) leg.chosen = null; }
       save(); render(); break;
     }
@@ -189,7 +205,10 @@ document.addEventListener('click', async ev => {
       if (amt == null) { toast('Scrivi prima l’importo'); break; }
       c.paid = +(amt * (c.scope === 'pp' ? t.people : 1) * (num(c.mult) || 1)).toFixed(2); save(); render(); break;
     }
-    case 'chooseOpt': { const leg = t.flights.legs.find(l => l.id === D.leg); leg.chosen = leg.chosen === D.opt ? null : D.opt; save(); render(); break; }
+    case 'chooseOpt': {
+      const leg = t.flights.legs.find(l => l.id === D.leg), o = leg.opts.find(x => x.id === D.opt), same = leg.chosen === D.opt && (chosenFare(o) || {}).id === D.fare;
+      leg.chosen = same ? null : D.opt; if (!same && D.fare) o.fare = D.fare; save(); render(); break;
+    }
     case 'geo': openPlaceSearch(D.p); break;
     case 'pickPlace': {
       const r = GEO.list[+D.i], tt = curTrip(), s = getPath(tt, GEO.p);

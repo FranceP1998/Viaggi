@@ -39,8 +39,10 @@ const NEW = {
   stop: () => ({ id: uid(), name: '', lat: '', lng: '', alt: '', mode: 'car', night: false, km: '', hrs: '' }),
   cost: () => ({ id: uid(), desc: '', cat: 'Altro', amt: '', cur: 'EUR', scope: 'pp', mult: 1, paid: '', day: '' }),
   book: () => ({ id: uid(), what: '', status: 'todo', opens: '', deadline: '', url: '', ref: '', notes: '' }),
-  leg: () => ({ id: uid(), name: '', from: '', to: '', date: '', needHold: false, chosen: null, opts: [] }),
-  opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', stops: '', dur: '', cabin: true, hold: false, holdFee: '', price: '', cur: 'EUR', scope: 'pp', link: '', notes: '', paid: '', ref: '' }),
+  leg: () => ({ id: uid(), name: '', from: '', to: '', date: '', want: { cabin: '', hold: '', seat: '' }, chosen: null, opts: [] }),
+  opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', nstops: 0, via: [], dur: '', cur: 'EUR', fares: [NEW.fare('Base')], fare: '', link: '', notes: '', paid: '', ref: '' }),
+  fare: name => ({ id: uid(), name: name || '', price: '', incCabin: false, incHold: false, incSeat: false, addCabin: '', addHold: '', addSeat: '', incl: '' }),
+  via: () => ({ id: uid(), code: '', arr: '', dep: '' }),
   transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
   stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
@@ -210,14 +212,15 @@ function costsEd(t) {
 }
 
 /* ---------- voli ---------- */
+
 function flightsEd(t) {
   const legs = t.flights.legs;
-  let h = `<p class="small">Una “tratta” è un viaggio da A a B (per esempio Andata e Ritorno). Dentro inserisci tutte le offerte che trovi: poi le confronti e scegli. Il volo scelto entra nei costi.</p>`;
+  let h = `<p class="small">Una “tratta” è un viaggio da A a B (per esempio Andata e Ritorno). Dentro inserisci le offerte che trovi: per ognuna indichi orari, scali e una o più <b>tariffe</b> (Base, Light, Smart…) con prezzo a testa, cosa include e quanto costano gli extra. Poi dici cosa vuoi portare e il sito calcola quale conviene. Il volo scelto entra nell’itinerario e nei costi.</p>
+  <datalist id="fareNames">${['Base', 'Light', 'Basic', 'Standard', 'Smart', 'Plus', 'Flex', 'Comfort'].map(x => `<option value="${x}">`).join('')}</datalist>`;
   h += legs.map((l, i) => {
     const p = `flights.legs.${i}`;
     return `<div class="legcard"><div class="grid">
-      ${F('Nome tratta', p + '.name', l.name, { ph: 'es. Andata', cls: 'w2' })}${F('Da', p + '.from', l.from, { ph: 'es. Torino' })}${F('A', p + '.to', l.to, { ph: 'es. Lima' })}${F('Data', p + '.date', l.date, { type: 'date' })}
-      ${F('Mi serve il bagaglio in stiva', p + '.needHold', l.needHold, { type: 'check', r: true })}</div>
+      ${F('Nome tratta', p + '.name', l.name, { ph: 'es. Andata', cls: 'w2' })}${F('Da', p + '.from', l.from, { ph: 'es. Torino' })}${F('A', p + '.to', l.to, { ph: 'es. Marrakech' })}${F('Data', p + '.date', l.date, { type: 'date' })}</div>
       ${l.opts.map((o, j) => optEd(t, l, o, `${p}.opts.${j}`, j, l.opts.length)).join('')}
       <div class="inl">${addBtn('Aggiungi un’offerta', p + '.opts', 'opt')}</div>
       ${flightCompare(t, l, true)}
@@ -227,27 +230,74 @@ function flightsEd(t) {
   h += `<div class="inl">${addBtn('Aggiungi una tratta', 'flights.legs', 'leg')}</div>`;
   return h;
 }
+
+const STOP_OPTS = [[0, 'Nessuno scalo'], [1, '1 scalo'], [2, '2 scali'], [3, '3 scali'], [4, 'Più di 3 (4)']];
+function flightInfo(t, o, p, leg) {
+  const s = (o.from && o.to && o.dep && o.arr) ? flightSegs(t, o) : null;
+  const tzfix = s && s.missing.length ? `<p class="warn">${icon('flag', 15)} Non conosco il fuso orario di ${s.missing.map(esc).join(', ')}. Scrivilo qui sotto (es. Europe/Rome) e lo ricordo.</p><div class="grid">${s.missing.map(c => F('Fuso di ' + c, 'tz.' + c, (t.tz || {})[c] || '', { ph: 'es. Europe/Rome' })).join('')}</div>` : '';
+  return `<div class="flinfo"><div data-soft="sum" data-leg="${leg.id}" data-opt="${o.id}">${flightSum(t, o, p)}</div>${tzfix}</div>`;
+}
+function flightSum(t, o, p) {                       // riepilogo calcolato: tratti, soste, durata con i fusi orari
+  if (!o.from || !o.to || !o.dep || !o.arr) return '<p class="small">Inserisci i codici degli aeroporti (es. TRN, RAK) e gli orari: il sito calcola da solo la durata, con i fusi orari e l’ora legale.</p>';
+  const s = flightSegs(t, o); let h = '';
+  s.segs.forEach((sg, i) => {
+    h += `<p>${icon('plane', 14)} <b>${esc(sg.from || '?')} → ${esc(sg.to || '?')}</b> <span class="small">${esc(fmtDT(sg.dep) || '–')} → ${esc(fmtDT(sg.arr) || '–')}${sg.min != null ? ' · ' + (sg.min > 0 ? fmtMin(sg.min) + ' di volo' : '<b class="bad">orari da controllare</b>') : ''}</span></p>`;
+    if (i < s.segs.length - 1) h += `<p class="small lay">scalo a ${esc(sg.to || '?')}: ${s.lay[i] == null ? '–' : s.lay[i] >= 0 ? fmtMin(s.lay[i]) : '<b class="bad">ripartenza prima dell’arrivo</b>'}</p>`;
+  });
+  if (s.total != null && !s.bad) h += `<p class="tot"><b>Durata totale: ${fmtMin(s.total)}</b> <span class="small">(ora locale di partenza ${s.tzFrom}, di arrivo ${s.tzTo})</span></p>`;
+  else if (s.bad) h += '<p class="warn">Gli orari non tornano: controlla date e ore.</p>';
+  else if (!s.missing.length) h += '<p class="small">Durata non calcolabile.</p>';
+  return h;
+}
+function fareTot(t, leg, o, f) {
+  const c = fareCost(t, leg, o, f);
+  return has(f.price) ? `Con le tue scelte (${esc(wantsText(t, leg))}): <b>${money(o.cur || 'EUR', c.tot)}</b>${c.missing.length ? ` <span class="bad">· manca il prezzo di: ${c.missing.join(', ')}</span>` : ''}` : 'Inserisci il prezzo a testa.';
+}
+function fareEd(t, leg, o, f, p, j, n) {
+  return `<div class="farecard"><div class="grid">
+    ${F('Nome tariffa', p + '.name', f.name, { list: 'fareNames', ph: 'es. Light', r: true })}${F('Prezzo a testa', p + '.price', f.price, { num: true, cls: 'sm', r: true })}
+    ${F('Bagaglio a mano incluso', p + '.incCabin', f.incCabin, { type: 'check', r: true })}${F('Bagaglio in stiva incluso', p + '.incHold', f.incHold, { type: 'check', r: true })}${F('Posto scelto incluso', p + '.incSeat', f.incSeat, { type: 'check', r: true })}
+    ${F('Aggiunta bagaglio a mano', p + '.addCabin', f.addCabin, { num: true, cls: 'sm', r: true, ph: 'a pezzo' })}${F('Aggiunta bagaglio in stiva', p + '.addHold', f.addHold, { num: true, cls: 'sm', r: true, ph: 'a pezzo' })}${F('Aggiunta posto scelto', p + '.addSeat', f.addSeat, { num: true, cls: 'sm', r: true, ph: 'a persona' })}
+    ${F('Cosa è incluso (note)', p + '.incl', f.incl, { cls: 'w2', ph: 'es. zaino piccolo, check-in online gratis' })}
+  </div><p class="small faretot" data-soft="fare" data-leg="${leg.id}" data-opt="${o.id}" data-fare="${f.id}">${fareTot(t, leg, o, f)}</p>
+  <div class="inl">${n > 1 ? btn('Elimina questa tariffa', 'del', `data-p="${p.replace(/\.\d+$/, '')}" data-i="${j}"`, 'danger') : ''}</div></div>`;
+}
 function optEd(t, leg, o, p, j, n) {
-  return `<div class="rowcard"><div class="grid">
-    ${F('Compagnia', p + '.airline', o.airline, { r: true })}${F('Da (aeroporto)', p + '.from', o.from, { cls: 'sm', ph: 'es. TRN' })}${F('A (aeroporto)', p + '.to', o.to, { cls: 'sm', ph: 'es. LIM' })}
-    ${F('Partenza', p + '.dep', o.dep, { type: 'datetime-local' })}${F('Arrivo', p + '.arr', o.arr, { type: 'datetime-local' })}
-    ${F('Durata', p + '.dur', o.dur, { cls: 'sm', ph: 'es. 14h 30' })}${F('Scali', p + '.stops', o.stops, { ph: 'es. 1 a Madrid' })}
-    ${F('Prezzo', p + '.price', o.price, { num: true, cls: 'sm', r: true })}${F('Valuta', p + '.cur', o.cur, { type: 'select', opts: curOpts(t), cls: 'sm', r: true })}
-    ${F('Il prezzo è', p + '.scope', o.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']], r: true })}
-    ${F('Bagaglio in stiva incluso', p + '.hold', o.hold, { type: 'check', r: true })}${F('Costo bagaglio in stiva', p + '.holdFee', o.holdFee, { num: true, cls: 'sm', r: true })}
-    ${F('Pagato (totale)', p + '.paid', o.paid, { num: true, cls: 'sm' })}${F('Codice prenotazione', p + '.ref', o.ref)}${F('Link', p + '.link', o.link, { type: 'url' })}${F('Note', p + '.notes', o.notes, { cls: 'w2' })}
+  const via = (o.via || []).map((v, i) => `<div class="grid viarow"><div class="f viahd"><span>Scalo ${i + 1}</span></div>${F('Aeroporto', `${p}.via.${i}.code`, v.code, { cls: 'sm', ph: 'es. MAD', r: true })}${F('Arrivo nello scalo', `${p}.via.${i}.arr`, v.arr, { type: 'datetime-local', r: true })}${F('Ripartenza', `${p}.via.${i}.dep`, v.dep, { type: 'datetime-local', r: true })}</div>`).join('');
+  return `<div class="rowcard"><div class="optbody">
+    <div class="grid">
+    ${F('Compagnia', p + '.airline', o.airline, { r: true })}${F('Da (aeroporto)', p + '.from', codeOf(o.from) || o.from, { cls: 'sm', ph: 'es. TRN', r: true })}${F('A (aeroporto)', p + '.to', o.to, { cls: 'sm', ph: 'es. RAK', r: true })}
+    ${F('Partenza (ora locale)', p + '.dep', o.dep, { type: 'datetime-local', r: true })}${F('Arrivo (ora locale)', p + '.arr', o.arr, { type: 'datetime-local', r: true })}
+    ${F('Scali', p + '.nstops', o.nstops || 0, { type: 'select', opts: STOP_OPTS, cls: 'sm', r: true })}${F('Valuta', p + '.cur', o.cur, { type: 'select', opts: curOpts(t), cls: 'sm', r: true })}</div>
+    ${via}${flightInfo(t, o, p, leg)}
+    ${F('Durata a mano (solo se non si calcola da sola)', p + '.dur', o.dur, { cls: 'w2', ph: 'es. 9h 40' })}
+    <h4 class="sub">Tariffe di questa offerta</h4>
+    ${(o.fares || []).map((f, k) => fareEd(t, leg, o, f, `${p}.fares.${k}`, k, o.fares.length)).join('')}
+    <div class="inl">${addBtn('Aggiungi tariffa', p + '.fares', 'fare')}</div>
+    <div class="grid" style="margin-top:10px">${F('Pagato (totale)', p + '.paid', o.paid, { num: true, cls: 'sm' })}${F('Codice prenotazione', p + '.ref', o.ref)}${F('Link', p + '.link', o.link, { type: 'url' })}${F('Note', p + '.notes', o.notes, { cls: 'w2' })}</div>
   </div>${rowActs(p.replace(/\.\d+$/, ''), j, n)}</div>`;
 }
+function wantsBox(t, leg) {
+  const i = t.flights.legs.indexOf(leg), p = `flights.legs.${i}.want`, L = { cabin: 'Bagagli a mano', hold: 'Bagagli in stiva', seat: 'Posti scelti' };
+  return `<div class="wantbox"><b>Cosa vuoi portare in questa tratta</b> <span class="small">· ${t.people} ${t.people === 1 ? 'persona' : 'persone'}. Scrivi quanti ne vuoi in totale (anche solo 1 su 2 persone): se la tariffa li include già non paghi nulla.</span><div class="grid">${EXTRAS.map(x => F(L[x.k], `${p}.${x.k}`, (leg.want || {})[x.k], { num: true, cls: 'sm', r: true, ph: '0' })).join('')}</div></div>`;
+}
 function flightCompare(t, leg, edit) {
+  if (!edit && !flightRows(t, leg).length) return '<p class="small">Nessuna offerta con il prezzo.</p>';
+  return wantsBox(t, leg) + `<div data-soft="cmp" data-leg="${leg.id}">${cmpInner(t, leg)}</div>`;
+}
+function cmpInner(t, leg) {
   const rows = flightRows(t, leg);
-  if (!rows.length) return edit ? '' : '<p class="small">Nessuna offerta con il prezzo.</p>';
-  return `<div class="tblwrap"><table class="tbl"><thead><tr><th>Compagnia</th><th>Orari</th><th>Durata</th><th>Scali</th><th>Bagagli</th><th class="r">Totale a testa</th><th class="r">Tutti</th><th></th></tr></thead><tbody>
-  ${rows.map(r => { const o = r.o, chosen = leg.chosen === o.id;
-    return `<tr class="${chosen ? 'chosen' : ''}"><td>${esc(o.airline || '–')}${r.cheapest ? ' <span class="chip ok">più economico</span>' : ''}${r.fastest ? ' <span class="chip">più veloce</span>' : ''}${o.link ? ` <a href="${esc(o.link)}" target="_blank" rel="noopener">link</a>` : ''}</td>
-    <td>${o.from || o.to ? esc((o.from || '?') + ' → ' + (o.to || '?')) + '<br>' : ''}<span class="small">${fmtDT(o.dep) || '–'}${o.arr ? ' → ' + fmtDT(o.arr) : ''}</span></td>
-    <td>${esc(o.dur || '–')}</td><td>${esc(o.stops || '–')}</td>
-    <td class="small">${o.cabin !== false ? 'a mano' : ''}${o.hold ? ' + stiva' : (leg.needHold ? ` + stiva (${money(r.cur, num(o.holdFee) || 0)})` : '')}</td>
-    <td class="r"><b>${eur(r.pp)}</b>${r.cur !== 'EUR' ? `<br><span class="small">${money(r.cur, r.tot)}</span>` : ''}</td><td class="r">${eur(r.all)}</td>
-    <td class="r"><button type="button" class="btn sm${chosen ? '' : ' ghost'}" data-a="chooseOpt" data-leg="${leg.id}" data-opt="${o.id}">${chosen ? icon('check', 14) + ' Scelto' : 'Scegli'}</button></td></tr>`; }).join('')}
+  if (!rows.length) return '';
+  const best = rows[0], second = rows[1];
+  const verdict = `<p class="verdict">${icon('check', 16)} Con <b>${esc(wantsText(t, leg))}</b> conviene <b>${esc(best.o.airline || 'volo')} · ${esc(fareName(best.f))}</b>: <b>${eur(best.eur)}</b>${second ? ` <span class="small">(la successiva, ${esc(second.o.airline || 'volo')} · ${esc(fareName(second.f))}, costa ${eur(second.eur - best.eur)} in più)</span>` : ''}</p>`;
+  return verdict + `<div class="tblwrap"><table class="tbl"><thead><tr><th>Offerta e tariffa</th><th>Orari</th><th>Durata</th><th>Incluso</th><th class="r">Totale</th><th></th></tr></thead><tbody>
+  ${rows.map(r => { const o = r.o, f = r.f, chosen = leg.chosen === o.id && (chosenFare(o) || {}).id === f.id, ns = (o.via || []).length;
+    const inc = [f.incCabin ? 'a mano' : '', f.incHold ? 'stiva' : '', f.incSeat ? 'posto' : ''].filter(Boolean).join(', ');
+    return `<tr class="${chosen ? 'chosen' : ''}"><td><b>${esc(o.airline || '–')}</b> · ${esc(fareName(f))}${r.cheapest ? ' <span class="chip ok">più economico</span>' : ''}${r.fastShow ? ' <span class="chip">più veloce</span>' : ''}${o.link ? ` <a href="${esc(o.link)}" target="_blank" rel="noopener">link</a>` : ''}</td>
+    <td>${o.from || o.to ? esc(codeOf(o.from) + ' → ' + codeOf(o.to)) + '<br>' : ''}<span class="small">${fmtDT(o.dep) || '–'}${o.arr ? ' → ' + fmtDT(o.arr) : ''}<br>${ns ? ns + (ns === 1 ? ' scalo' : ' scali') : 'diretto'}</span></td>
+    <td>${r.dur != null ? fmtMin(r.dur) : '–'}</td>
+    <td class="small">${esc(inc || 'solo zaino piccolo')}${f.incl ? '<br>' + esc(f.incl) : ''}</td>
+    <td class="r"><b>${eur(r.eur)}</b>${r.cur !== 'EUR' ? `<br><span class="small">${money(r.cur, r.c.tot)}</span>` : ''}<br><span class="small">${r.c.P} × ${money(r.cur, num(f.price) || 0)}${r.c.parts.length ? ' + ' + esc(r.c.parts.join(' + ')) : ''}</span>${r.c.missing.length ? `<br><span class="small bad">manca il prezzo di: ${r.c.missing.join(', ')}</span>` : ''}</td>
+    <td class="r"><button type="button" class="btn sm${chosen ? '' : ' ghost'}" data-a="chooseOpt" data-leg="${leg.id}" data-opt="${o.id}" data-fare="${f.id}">${chosen ? icon('check', 14) + ' Scelto' : 'Scegli'}</button></td></tr>`; }).join('')}
   </tbody></table></div>`;
 }

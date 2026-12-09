@@ -5,18 +5,6 @@
    ===================================================================== */
 
 /* ---------- voli ---------- */
-const flightTotal = (leg, o) => (num(o.price) || 0) + (leg.needHold && !o.hold ? (num(o.holdFee) || 0) : 0);
-function flightRows(t, leg) {
-  const rows = leg.opts.filter(o => has(o.price)).map(o => {
-    const tot = flightTotal(leg, o), cur = o.cur || 'EUR', scope = o.scope || 'pp';
-    const pp = toEur(t, cur, tot);
-    return { o, tot, cur, pp, all: scope === 'pp' ? pp * t.people : pp, dur: parseDur(o.dur) };
-  });
-  const minP = Math.min(...rows.map(r => r.pp)), durs = rows.map(r => r.dur).filter(d => d != null), minD = durs.length ? Math.min(...durs) : null;
-  rows.forEach(r => { r.cheapest = rows.length > 1 && r.pp === minP; r.fastest = rows.length > 1 && minD != null && r.dur === minD; });
-  rows.sort((a, b) => a.pp - b.pp);
-  return rows;
-}
 const stayNights = s => { const a = parseISO(s.in), b = parseISO(s.out); return a && b && b > a ? daysBetween(a, b) : 0; };
 
 /* ---------- righe di costo (manuali + automatiche dagli altri moduli) ---------- */
@@ -26,8 +14,9 @@ function linesOf(t) {
   const push = l => { if (l.amt != null || l.paid != null) L.push(l); };
   if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: num(c.mult) || 1, paid: num(c.paid), day: c.day, ref: c }));
   if (M.flights) t.flights.legs.forEach(leg => {
-    const o = leg.opts.find(x => x.id === leg.chosen);
-    if (o && has(o.price)) push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: (leg.name || 'Tratta') + ': ' + (o.airline || 'volo'), amt: flightTotal(leg, o), cur: o.cur || 'EUR', scope: o.scope || 'pp', mult: 1, paid: num(o.paid), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
+    const o = leg.opts.find(x => x.id === leg.chosen), f = o && chosenFare(o); if (!f) return;
+    const c = fareCost(t, leg, o, f);
+    push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, paid: num(o.paid), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
   if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), day: dayIdOf(t, x.date), ref: x }));
   if (M.stays) t.stays.forEach(x => {
@@ -166,11 +155,15 @@ function autoItems(t) {
   const L = [], M = t.modules; if (!M.itin) return L;
   if (M.flights) t.flights.legs.forEach(leg => {
     const o = leg.opts.find(x => x.id === leg.chosen); if (!o) return;
-    const dd = (o.dep || '').slice(0, 10) || leg.date, ad = (o.arr || '').slice(0, 10) || dd;
-    const to = o.to || leg.to, route = [o.airline, [o.from || leg.from, to].filter(Boolean).join(' → ')].filter(Boolean).join(' · ');
-    const i1 = dayIdxOf(t, dd), i2 = dayIdxOf(t, ad);
-    if (i1 >= 0) L.push({ di: i1, start: parseT((o.dep || '').slice(11)), k: 'flight', src: 'Voli', text: 'Decollo: ' + route + (o.stops ? ' · ' + o.stops : ''), pos: 'end' });
-    if (i2 >= 0) L.push({ di: i2, start: parseT((o.arr || '').slice(11)), k: 'flight', src: 'Voli', text: 'Atterraggio' + (to ? ' a ' + to : ''), pos: 'end' });
+    const S_ = flightSegs(t, o), n = S_.segs.length;
+    S_.segs.forEach((sg, i) => {
+      const i1 = dayIdxOf(t, (sg.dep || '').slice(0, 10) || (i === 0 ? leg.date : '')), i2 = dayIdxOf(t, (sg.arr || '').slice(0, 10) || (i === 0 ? leg.date : ''));
+      const head = o.airline || '';
+      const tail = i === 0 ? (n > 1 ? ' · ' + (n - 1) + (n - 1 === 1 ? ' scalo' : ' scali') : '') + (S_.total != null && !S_.bad ? ' · durata totale ' + fmtMin(S_.total) : '') : '';
+      if (i1 >= 0) L.push({ di: i1, start: parseT((sg.dep || '').slice(11)), k: 'flight', src: 'Voli', text: 'Decollo: ' + [head, sg.from + ' → ' + sg.to].filter(Boolean).join(' · ') + (sg.min != null && sg.min > 0 ? ' (' + fmtMin(sg.min) + ' di volo)' : '') + tail, pos: 'end' });
+      const lay = i < n - 1 ? S_.lay[i] : null;
+      if (i2 >= 0) L.push({ di: i2, start: parseT((sg.arr || '').slice(11)), k: 'flight', src: 'Voli', text: 'Atterraggio a ' + sg.to + (i < n - 1 ? ' · scalo' + (lay != null && lay >= 0 ? ' di ' + fmtMin(lay) : '') : ''), pos: 'end' });
+    });
   });
   if (M.transport) t.transport.forEach(x => {
     const i = dayIdxOf(t, x.date); if (i < 0) return;

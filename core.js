@@ -136,8 +136,16 @@ function newTrip(o = {}) {
     id: uid(), name: o.name || 'Nuovo viaggio', start: o.start || '', end: o.end || '', people: o.people || 2,
     color: o.color || TRIP_COLORS[Math.floor(Math.random() * TRIP_COLORS.length)],
     curs: ['EUR'], rateOv: {}, done: null, intro: '', modules,
-    days: [], costs: [], book: [], flights: { legs: [] }, transport: [], stays: [], packing: [], links: [], route: {}
+    days: [], costs: [], book: [], flights: { legs: [] }, transport: [], stays: [], packing: [], links: [], route: {}, tz: {}
   };
+}
+function fixOpt(t, o) {                    // porta le offerte vecchie (un solo prezzo) al nuovo modello a tariffe
+  if (!Array.isArray(o.fares)) {
+    const p = num(o.price), pp = p == null ? '' : (o.scope === 'sh' ? +(p / Math.max(1, t.people || 1)).toFixed(2) : p);
+    o.fares = [{ id: uid(), name: 'Standard', price: pp, incCabin: o.cabin !== false, incHold: !!o.hold, incSeat: false, addCabin: '', addHold: o.holdFee == null ? '' : o.holdFee, addSeat: '', incl: '' }];
+  }
+  if (!Array.isArray(o.via)) { o.via = []; if (o.stops) o.notes = (o.notes ? o.notes + '\n' : '') + 'Scali: ' + o.stops; }
+  o.nstops = o.via.length; if (o.fare === undefined) o.fare = '';
 }
 function fixTrip(t) {
   const d = newTrip(); d.id = t.id || d.id;
@@ -145,6 +153,11 @@ function fixTrip(t) {
   for (const m of MODULES) if (t.modules[m.id] === undefined) t.modules[m.id] = m.def;
   if (!t.curs.includes('EUR')) t.curs.unshift('EUR');
   if (!t.flights.legs) t.flights.legs = [];
+  t.flights.legs.forEach(l => {
+    l.want = l.want || { cabin: '', hold: '', seat: '' };
+    if (l.needHold && l.want.hold === '') l.want.hold = t.people;      // vecchio "mi serve la stiva"
+    l.opts.forEach(o => fixOpt(t, o));
+  });
   t.days.forEach(x => { x.items = x.items || []; x.stops = x.stops || []; });
   return t;
 }
