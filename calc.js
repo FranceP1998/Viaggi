@@ -19,7 +19,7 @@ function linesOf(t) {
     const c = fareCost(t, leg, o, f);
     push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, ...payOf(o), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
-  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, ...payOf(x), day: dayIdOf(t, x.date), ref: x }));
+  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?') + (x.rt ? ' (andata e ritorno)' : ''), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: x.rt && x.rtMode === 'each' ? 2 : 1, ...payOf(x), day: dayIdOf(t, x.date), ref: x }));
   if (M.stays) t.stays.forEach(x => {
     const n = stayNights(x), p = num(x.price);
     push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, ...payOf(x), day: dayIdOf(t, x.in), ref: x });
@@ -108,7 +108,7 @@ function bookRows(t) {
     if (leg.chosen !== o.id) return; const f = chosenFare(o);
     R.push(base(o, { key: 'f' + o.id, src: 'flights', kind: 'opt', path: `flights.legs.${li}.opts.${oi}`, what: 'Volo ' + (leg.name || '') + ': ' + (o.airline || 'volo') + (f ? ' · ' + fareName(f) : ''), sub: [o.from, o.to].filter(Boolean).map(codeOf).join(' → ') + (o.dep ? ' · ' + fmtDT(o.dep) : ''), url: o.link || '', status: es(o), lineId: 'f' + o.id }));
   }));
-  if (M.transport) t.transport.forEach((x, i) => R.push(base(x, { key: 't' + x.id, src: 'transport', kind: 'transport', path: `transport.${i}`, what: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), sub: x.date ? fmtDateShort(parseISO(x.date)) + (x.dep ? ' ' + x.dep : '') : '', url: x.url || '', notes: x.notes || '', status: es(x), lineId: 't' + x.id })));
+  if (M.transport) t.transport.forEach((x, i) => R.push(base(x, { key: 't' + x.id, src: 'transport', kind: 'transport', path: `transport.${i}`, what: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), sub: (x.date ? fmtDateShort(parseISO(x.date)) + (x.dep ? ' ' + x.dep : '') : '') + (x.rt ? ' · ritorno ' + (x.retDate ? fmtDateShort(parseISO(x.retDate)) : '?') + (x.retDep ? ' ' + x.retDep : '') : ''), url: x.url || '', notes: x.notes || '', status: es(x), lineId: 't' + x.id })));
   if (M.stays) t.stays.forEach((x, i) => R.push(base(x, { key: 's' + x.id, src: 'stays', kind: 'stay', path: `stays.${i}`, what: 'Alloggio: ' + (x.name || x.city || 'senza nome'), cancel: cancelChip(x), sub: dr(x.in, x.out), url: x.url || '', notes: x.notes || '', status: es(x), lineId: 's' + x.id })));
   if (M.costs) t.costs.forEach(c => { if ((BOOK_CATS.includes(c.cat) || c.toBook) && !c.est) R.push(base(c, { key: 'c' + c.id, src: 'costs', kind: 'cost', path: costPath(real, c), what: c.cat + ': ' + (c.desc || 'senza nome'), sub: '', url: c.url || '', notes: c.notes || '', status: es(c), lineId: c.id })); });
   R.forEach(r => { r.done = r.status !== 'todo'; r.isPaid = r.status === 'paid'; });
@@ -244,6 +244,11 @@ function autoItems(t) {
     const i = dayIdxOf(t, x.date); if (i < 0) return;
     const s = parseT(x.dep); let e = parseT(x.arr); if (e != null && s != null && e < s) e += 1440;
     L.push({ di: i, start: s, end: e, k: 'move', src: 'Trasporti', text: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?') + (x.operator ? ' · ' + x.operator : ''), pos: 'end' });
+  });
+  if (M.transport) t.transport.forEach(x => {                          // il ritorno compare nel suo giorno
+    if (!x.rt) return; const i = dayIdxOf(t, x.retDate); if (i < 0) return;
+    const s = parseT(x.retDep); let e = parseT(x.retArr); if (e != null && s != null && e < s) e += 1440;
+    L.push({ di: i, start: s, end: e, k: 'move', src: 'Trasporti', text: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ' (ritorno): ' + (x.to || '?') + ' → ' + (x.from || '?') + (x.operator ? ' · ' + x.operator : ''), pos: 'end' });
   });
   if (M.stays) t.stays.forEach(x => {
     const a = dayIdxOf(t, x.in); if (a < 0) return;

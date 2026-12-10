@@ -84,6 +84,10 @@ Quando aggiorni i file su GitHub, l'app si aggiorna da sola alla prima apertura 
 
 In Impostazioni → Generale. **In programma** passa tra i "Fatti" da solo il giorno dopo la data di ritorno. **Fatto** lo scegli tu. **Progetto** è un viaggio ancora solo pensato: sta in una sezione a parte (nel menu e nella panoramica) e non conta nei costi previsti.
 
+## Treni e bus: andata e ritorno
+
+Nella scheda di un trasporto spunta "Andata e ritorno": compaiono data e orari del ritorno, che entra anche nell'itinerario. Il prezzo può essere una tariffa unica per andata e ritorno (default) oppure per ogni tratta (conta due volte).
+
 ## Esperienze facoltative (scheda "Esperienze facoltative")
 
 Attiva la scheda da Impostazioni → "Cosa include il viaggio". Un **extra** è un'attività o un'alternativa che puoi scegliere o togliere con un tocco: quando cambia, cambiano subito programma, giorni, costi, mappa e km. Ogni card dice quanto costa o fa risparmiare a testa e se aggiunge o toglie giorni.

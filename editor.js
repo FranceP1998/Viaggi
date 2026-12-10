@@ -55,7 +55,7 @@ const NEW = {
   opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', nstops: 0, via: [], dur: '', cur: 'EUR', fares: [NEW.fare('Base')], fare: '', status: 'todo', opens: '', deadline: '', link: '', notes: '', paid: '', ref: '' }),
   fare: name => ({ id: uid(), name: name || '', price: '', incCabin: false, incHold: false, incSeat: false, addCabin: '', addHold: '', addSeat: '', incl: '' }),
   via: () => ({ id: uid(), code: '', arr: '', dep: '' }),
-  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
+  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
   stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', cancelBy: '', cancelTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
   link: () => ({ id: uid(), label: '', url: '', note: '' })
@@ -187,6 +187,8 @@ const bookRow = (t, b, p) => F('Cosa', p + '.what', b.what, { cls: 'w2', ph: 'es
   + F('Codice prenotazione', p + '.ref', b.ref) + F('Note', p + '.notes', b.notes, { cls: 'w2' });
 const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Da', p + '.from', x.from) + F('A', p + '.to', x.to)
   + F('Data', p + '.date', x.date, { type: 'date' }) + F('Partenza', p + '.dep', x.dep, { type: 'time', cls: 'sm' }) + F('Arrivo', p + '.arr', x.arr, { type: 'time', cls: 'sm' })
+  + F('Andata e ritorno', p + '.rt', !!x.rt, { type: 'check', cls: 'w-all', r: true })
+  + (x.rt ? F('Data del ritorno', p + '.retDate', x.retDate, { type: 'date' }) + F('Partenza (ritorno)', p + '.retDep', x.retDep, { type: 'time', cls: 'sm' }) + F('Arrivo (ritorno)', p + '.retArr', x.retArr, { type: 'time', cls: 'sm' }) + F('Il prezzo è', p + '.rtMode', x.rtMode || 'one', { type: 'select', opts: [['one', 'una tariffa unica per andata e ritorno'], ['each', 'per ogni tratta (si conta due volte)']], r: true, cls: 'w2' }) : '')
   + F('Compagnia / linea', p + '.operator', x.operator) + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm', r: true })
   + F('Il prezzo è', p + '.scope', x.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']] }) + bookFields(p, x)
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
