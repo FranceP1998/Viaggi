@@ -202,6 +202,8 @@ document.addEventListener('change', ev => {
   save();
   if (/^(flights|tz)\./.test(b) || b === 'people') softFlights(t);
   if (/\.(fuelL|fuelPrice|fuelExtra)$/.test(b)) { const fp = document.querySelector('[data-fuel]'); if (fp) fp.innerHTML = fuelText(t, getPath(t, b.replace(/\.[^.]+$/, ''))); }
+  const sm = b.match(/^(days\.\d+)\.items\.\d+\.t$/);                       // cambia l'orario di una voce: la scaletta si rimette in ordine
+  if (sm && sortItems(getPath(root, sm[1]))) { save(); render(); return; }
   const im = b.match(/^days\.(\d+)\.items\./); if (im && el.tagName !== 'SELECT') refreshTimes(t, +im[1]);
   // Select e caselle si aggiornano subito. I campi di testo no: ridisegnare la pagina mentre si passa a un altro campo farebbe perdere il tocco.
   if (el.dataset.r) { if (el.tagName === 'SELECT' || ty === 'check' || ty === 'done') render(); else pendingRender = true; }

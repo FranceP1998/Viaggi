@@ -98,6 +98,8 @@ Se riconsegni in un posto diverso spunta **Riconsegna in un altro luogo** e scri
 
 Nell'alloggio puoi scrivere l'**ora del check-in** e del **check-out** e spuntare **Colazione inclusa** (con l'orario della colazione in hotel). Compaiono nel programma dei giorni giusti. Nella scheda di un giorno, nel riquadro azzurro delle voci automatiche, gli orari con l'orologio si cambiano direttamente da lì e si aggiornano anche nell'alloggio (è lo stesso dato).
 
+**Ordine automatico**: le voci della scaletta si mettono da sole in ordine di orario quando scrivi o cambi l'ora (una voce senza orario resta dopo quella che la precede). Il check-in compare all'ora scelta, e a fine giornata compare "Pernottamento" presso l'alloggio.
+
 **Sveglia**: ogni giorno con orari ha una sveglia calcolata: 30 minuti prima della colazione in hotel, 45 minuti prima se la colazione è fuori (sveglia, 30 minuti dopo il check-out, 15 dopo la colazione), oppure 45 minuti prima della prima cosa del giorno se non c'è colazione. La colazione può essere quella inclusa dell'hotel o una voce "Pasto" che si chiama "Colazione". Nella scheda del giorno puoi scrivere tu l'ora della sveglia, o spuntare "Niente sveglia". I minuti sono `WAKE_HOTEL` e `WAKE_OUT` in `core.js`.
 
 ## Cancellazione gratuita

@@ -218,6 +218,19 @@ function fmtClock(min) {
   const d = Math.floor(min / 1440), mm = ((Math.round(min) % 1440) + 1440) % 1440;
   return String(Math.floor(mm / 60)).padStart(2, '0') + ':' + String(mm % 60).padStart(2, '0') + (d > 0 ? ' (+' + d + ')' : '');
 }
+/* mette in ordine di orario le voci di un giorno: una voce senza orario resta attaccata a quella prima (parte quando finisce); ritorna true se ha cambiato qualcosa */
+function sortItems(day) {
+  const groups = []; let cur = null;
+  day.items.forEach(it => {
+    const k = parseT(it.t);
+    if (k != null || !cur) { cur = { k: k == null ? -1 : k, list: [] }; groups.push(cur); }
+    cur.list.push(it);
+  });
+  const sorted = groups.map((g, i) => ({ g, i })).sort((a, b) => a.g.k - b.g.k || a.i - b.i).flatMap(x => x.g.list);
+  const changed = sorted.some((it, i) => it !== day.items[i]);
+  if (changed) day.items = sorted;
+  return changed;
+}
 function dayTimes(items) {
   let cur = null;                           // minuti dalla mezzanotte, dove finisce la voce precedente
   return items.map(it => {
@@ -285,8 +298,8 @@ function autoItems(t) {
   if (M.stays) t.stays.forEach((x, si) => {
     const a = dayIdxOf(t, x.in); if (a < 0) return;
     const o = parseISO(x.out), b = o ? daysBetween(startDate(t), o) : a + 1, nm = (x.name || 'Alloggio') + (x.city ? ', ' + x.city : '');
-    L.push({ di: a, start: parseT(x.inTime), k: 'sleep', src: 'Alloggi', text: 'Check-in e notte: ' + nm, pos: 'end', edit: `stays.${si}.inTime` });
-    for (let d = a + 1; d < b && d < t.days.length; d++) L.push({ di: d, start: null, k: 'sleep', src: 'Alloggi', text: 'Notte: ' + nm, pos: 'end' });
+    L.push({ di: a, start: parseT(x.inTime), k: 'sleep', src: 'Alloggi', text: 'Check-in: ' + nm, pos: 'end', edit: `stays.${si}.inTime` });
+    for (let d = a; d < b && d < t.days.length; d++) L.push({ di: d, start: null, k: 'sleep', src: 'Alloggi', text: 'Pernottamento: ' + nm, pos: 'end' });
     if (b > a && b < t.days.length) L.push({ di: b, start: parseT(x.outTime), k: 'sleep', src: 'Alloggi', text: 'Check-out: ' + nm, pos: 'start', edit: `stays.${si}.outTime` });
     if (x.breakfast) for (let d = a + 1; d <= b && d < t.days.length; d++) {
       bfDay[d] = x;

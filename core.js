@@ -166,7 +166,7 @@ function fixTrip(t) {
   });
   t.stays.forEach(x => { if (x.freeCancel === undefined) x.freeCancel = !!x.cancelBy; });   // prima la scadenza bastava a segnarla
   if (t.done === false && !t.idea) t.done = null;                    // “In programma” ora diventa “Fatto” da solo dopo il ritorno
-  t.days.forEach(x => { x.items = x.items || []; x.stops = x.stops || []; });
+  t.days.forEach(x => { x.items = x.items || []; x.stops = x.stops || []; sortItems(x); });
   t.extras.forEach(e => { e.fx = e.fx || []; e.fx.forEach(f => { f.hide = f.hide || {}; f.drop = f.drop || {}; f.adds = f.adds || []; f.costs = f.costs || []; }); });
   return t;
 }
