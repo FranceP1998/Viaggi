@@ -302,13 +302,13 @@ function autoItems(t) {
       let bt = null;
       d.items.forEach((i, j) => { if (bt == null && i.k === 'food' && /colazion/i.test(i.x || '') && tms[j].start != null) bt = tms[j].start; });
       if (bt == null) { const hb = L.find(l => l.di === di && /^Colazione in hotel/.test(l.text) && l.start != null); if (hb) bt = hb.start; }
-      if (bt != null) { const h = !!bfDay[di]; w = bt - (h ? WAKE_HOTEL : WAKE_OUT); text = h ? `Sveglia (${WAKE_HOTEL} min prima della colazione in hotel)` : `Sveglia (${WAKE_OUT} min prima della colazione fuori)`; }
+      if (bt != null) { const h = !!bfDay[di]; w = bt - (h ? WAKE_HOTEL : WAKE_OUT); }
       else {
         let first = null; const cand = [];
         d.items.forEach((i, j) => { if (tms[j].start != null && i.k !== 'tip') cand.push(tms[j].start); });
         L.forEach(l => { if (l.di === di && l.start != null && !/^Check-in/.test(l.text)) cand.push(l.start); });
         if (cand.length) first = Math.min(...cand);
-        if (first != null) { w = first - WAKE_OUT; text = `Sveglia (${WAKE_OUT} min prima della prima cosa del giorno)`; }
+        if (first != null) { w = first - WAKE_OUT; }
       }
     }
     if (w != null && w >= 0) L.push({ di, start: w, k: 'wake', src: 'Sveglia', text, pos: 'start', edit: dp + '.wake' });
