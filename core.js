@@ -280,17 +280,27 @@ async function api(action, body) {
   // Testo semplice: così il browser non fa la richiesta preliminare che gli script Google non gestiscono.
   const r = await fetch(SB.url, { method: 'POST', body: JSON.stringify({ action, ...body }) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+  const txt = await r.text();
+  try { return JSON.parse(txt); } catch (e) { throw new Error('risposta non valida'); }
 }
 function adopt(remote, version) {
   const sync = S.sync;
   S = normalize(remote); S.sync = { ...sync, version, status: 'ok', ts: Date.now() };
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
 }
+function humanErr(m) {
+  m = String(m || '');
+  if (/codice errato/.test(m)) return 'lo script è già legato a un altro codice (nelle proprietà dello script cancella CODICE, VERSIONE e FILE_ID: vedi README)';
+  if (/risposta non valida/.test(m)) return 'lo script non risponde come dovrebbe: controlla che la distribuzione sia su “Chiunque” e di avere incollato l’indirizzo /exec';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'non riesco a raggiungere lo script (connessione assente o accesso bloccato)';
+  if (/Authorization|permission|autorizz/i.test(m)) return 'lo script non ha l’autorizzazione per Drive: riesegui la distribuzione e autorizza l’accesso';
+  return m;
+}
 function syncText() {
   if (!sbConfig()) return 'Non collegato: i viaggi restano solo su questo dispositivo.';
+  if (S.sync && S.sync.err) return 'Non collegato: ' + humanErr(S.sync.err) + '.';
   if (!S.sync || !S.sync.code) return 'Collegamento in corso…';
-  if (S.sync.status === 'offline') return 'Non riesco a raggiungere Drive: riprovo da solo. Le modifiche sono salvate qui.';
+  if (S.sync.status === 'offline') return 'Non riesco a raggiungere Drive: riprovo da solo. Le modifiche sono salvate qui.' + (S.sync.lastErr ? ' (' + humanErr(S.sync.lastErr) + ')' : '');
   return S.sync.ts ? 'Salvato su Drive alle ' + new Date(S.sync.ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + '.' : 'Collegato a Drive.';
 }
 function paintSync() {
@@ -308,7 +318,7 @@ async function push() {
     if (res.ok) { S.sync.version = res.version; S.sync.status = 'ok'; S.sync.ts = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ } }
     else if (res.conflict) { adopt(res.data, res.version); render(); toast('Nel frattempo c’è stata un’altra modifica: ho caricato la versione più recente'); }
     else toast('Salvataggio su Drive non riuscito' + (res.error ? ': ' + res.error : ''));
-  } catch (e) { if (S.sync) S.sync.status = 'offline'; }
+  } catch (e) { if (S.sync) { S.sync.status = 'offline'; S.sync.lastErr = e.message; } }
   paintSync();
 }
 async function pull(silent) {
@@ -317,23 +327,23 @@ async function pull(silent) {
   if (silent && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;     // non interrompere chi sta scrivendo
   try {
     const v = await api('ver', { code: S.sync.code });
-    if (!v.ok) { S.sync.status = 'offline'; if (!silent) toast(v.error || 'Errore del servizio'); }
+    if (!v.ok) { S.sync.status = 'offline'; S.sync.lastErr = v.error || 'errore del servizio'; if (!silent) toast(humanErr(v.error) || 'Errore del servizio'); }
     else if (v.version === 0) await push();                                    // niente ancora su Drive: parte da questo dispositivo
     else if (v.version !== (S.sync.version || 0)) {
       const g = await api('get', { code: S.sync.code });
       if (g.ok && g.exists) { adopt(g.data, g.version); render(); if (!silent) toast('Aggiornato con le ultime modifiche'); }
     } else { S.sync.status = 'ok'; S.sync.ts = Date.now(); }
-  } catch (e) { S.sync.status = 'offline'; }
+  } catch (e) { S.sync.status = 'offline'; S.sync.lastErr = e.message; }
   paintSync();
 }
 async function connect(code, quiet) {
   code = String(code || '').trim();
   if (!sbConfig()) { toast('Prima inserisci l’indirizzo dello script'); return; }
   if (code.length < 16) { toast('Il codice deve avere almeno 16 caratteri'); return; }
-  S.sync = { ...(S.sync || {}), code, version: 0, status: 'ok', ts: null };
+  S.sync = { ...(S.sync || {}), code, version: 0, status: 'ok', ts: null, err: '' };
   try {
     const g = await api('get', { code });
-    if (!g.ok) { S.sync.code = ''; toast(g.error === 'codice errato' ? 'Questo salvataggio è legato a un altro codice' : 'Non riesco a collegarmi' + (g.error ? ': ' + g.error : '')); }
+    if (!g.ok) { S.sync.code = ''; S.sync.err = g.error || 'risposta non valida'; toast('Non riesco a collegarmi: ' + humanErr(S.sync.err)); }
     else if (g.exists) {                                             // i viaggi già presenti su questo dispositivo non si perdono: si aggiungono a quelli di Drive
       const mine = S.trips.filter(t => !((g.data && g.data.trips) || []).some(r => r.id === t.id));
       adopt(g.data, g.version);
@@ -341,7 +351,7 @@ async function connect(code, quiet) {
       if (!quiet) toast('Collegato: ho caricato i viaggi salvati su Drive');
     }
     else { await push(); if (!quiet) toast('Collegato: i viaggi sono ora salvati su Drive'); }
-  } catch (e) { S.sync.status = 'offline'; if (!quiet) toast('Non riesco a collegarmi: controlla la connessione'); }
+  } catch (e) { S.sync.status = 'offline'; S.sync.lastErr = e.message; if (!quiet) toast('Non riesco a collegarmi: ' + humanErr(e.message)); }
   save(); render();
 }
 const newCode = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint8Array(24); crypto.getRandomValues(r); return [...r].map(x => a[x % a.length]).join(''); };

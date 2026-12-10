@@ -53,7 +53,8 @@ function openSettings() {
   else if (!c.code) sync = `<p>Script trovato. Crea un codice nuovo (primo dispositivo) oppure incolla quello che hai già.</p>
     <div class="inl"><button type="button" class="btn sm" data-a="syncNew">Crea un nuovo codice</button><input type="text" id="synccode" placeholder="oppure incolla un codice" style="width:240px"><button type="button" class="btn ghost sm" data-a="syncJoin">Collega</button></div>
     <p class="small" data-syncstat>${esc(syncText())}</p>`;
-  else sync = `<p><b>Salvataggio su Drive attivo.</b> <span data-syncstat>${esc(syncText())}</span></p>
+  else sync = `<p><b>${S.sync && S.sync.err ? 'Salvataggio su Drive non collegato.' : 'Salvataggio su Drive attivo.'}</b> <span data-syncstat>${esc(syncText())}</span></p>
+    <div class="inl"><button type="button" class="btn sm" data-a="syncRetry">Riprova ora</button></div>
     ${c.fromFile ? '' : `<p class="small">Per collegare un altro dispositivo: apri Impostazioni, incolla lo stesso indirizzo e questo codice:</p><p><code class="code">${esc(S.sync.code)}</code></p>`}
     <p class="small">Per averlo automatico su ogni dispositivo scrivi indirizzo e codice in <b>config.js</b>.</p>
     ${c.fromFile ? '' : `<div class="inl"><button type="button" class="btn ghost sm" data-a="syncOff">Scollega questo dispositivo</button></div>`}`;
@@ -235,6 +236,7 @@ document.addEventListener('click', async ev => {
       if (u.indexOf('https://script.google.com/') !== 0) { toast('L’indirizzo deve iniziare con https://script.google.com/'); break; }
       S.sync = { ...(S.sync || {}), url: u }; save(); openSettings(); break;
     }
+    case 'syncRetry': if (S.sync) { S.sync.err = ''; S.sync.code = ''; } await connect(SB.code, false); openSettings(); break;
     case 'syncNew': await connect(newCode()); openSettings(); break;
     case 'syncJoin': await connect(document.getElementById('synccode').value); openSettings(); break;
     case 'syncOff': S.sync = { url: (S.sync || {}).url }; save(); openSettings(); break;

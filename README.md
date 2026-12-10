@@ -54,6 +54,8 @@ Senza questo passaggio i viaggi restano nel browser di quel dispositivo. Con lo 
 
 In alternativa, senza toccare `config.js`: Impostazioni nel menu, incolla l'indirizzo, "Crea un nuovo codice"; sugli altri dispositivi incolli lo stesso indirizzo e codice.
 
+Se il sito dice che lo script è "già legato a un altro codice" (succede se lo avevi già usato con un altro codice), apri il progetto Apps Script, scegli la funzione `azzera` nel menu in alto e premi Esegui: non serve ripubblicare.
+
 Se modifichi `Code.gs`, pubblica una nuova versione (Distribuisci > Gestisci distribuzioni > modifica > Nuova versione). Drive conserva da solo le versioni precedenti di `viaggi.json`.
 
 Il sito è pubblico: chi conosce l'indirizzo può vedere e modificare. La pagina chiede ai motori di ricerca di non indicizzarla. Non inserire dati sensibili (numeri di documenti, carte).
