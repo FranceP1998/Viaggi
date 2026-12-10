@@ -29,12 +29,88 @@ function render() {
     if (tab === 'map') initMap(t);
     if (['map', 'km', 'elev'].includes(tab)) ensureRoutes(t);
   }
+  if (ITEM && dlg.open) refreshItem();
 }
 window.addEventListener('hashchange', () => { document.body.classList.remove('nav-open'); render(); });
 
 /* ---------- finestre ---------- */
-function openDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+const dlg2 = document.getElementById('dlg2');                      // finestra sopra la scheda: ricerca luoghi
+function openDlg(html) { dlg.className = ''; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function openDlg2(html) { dlg2.innerHTML = html; if (!dlg2.open) dlg2.showModal(); }
 dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); });
+dlg2.addEventListener('click', ev => { if (ev.target === dlg2) dlg2.close(); });
+
+/* ---------- scheda "Aggiungi / Modifica" (finestra a tutto schermo sul telefono) ----------
+   Mostra il modulo di UNA voce. I campi si salvano da soli: "Fatto" chiude e la voce è già nel programma.
+   Una voce nuova lasciata vuota, o annullata, sparisce da sola. */
+let ITEM = null;                                                    // { kind, path, isNew, snap }
+const ITEM_ARR = { day: 'days', leg: 'flights.legs', transport: 'transport', stay: 'stays', cost: 'costs', book: 'book', pack: 'packing', link: 'links' };
+const ITEM_NAME = { day: 'giorno', leg: 'tratta', opt: 'offerta di volo', transport: 'trasporto', stay: 'alloggio', cost: 'spesa', book: 'voce da prenotare', pack: 'oggetto', link: 'link' };
+const ITEM_NEW = { day: 'Nuovo giorno', leg: 'Nuova tratta', opt: 'Nuova offerta di volo', transport: 'Nuovo trasporto', stay: 'Nuovo alloggio', cost: 'Nuova spesa', book: 'Nuova voce da prenotare', pack: 'Nuovo oggetto', link: 'Nuovo link' };
+const snapOf = o => JSON.stringify(o, (k, v) => k === 'id' ? undefined : v);
+function itemForm(t) {
+  const { kind, path } = ITEM;
+  if (kind === 'rates') return ratesForm(t);
+  if (kind === 'pickday') return `<p class="small">Le tappe (luoghi con la posizione) stanno dentro ogni giorno: scegli il giorno.</p><div class="daylist">${t.days.length ? t.days.map((d, i) => { const dt = dayDate(t, i); return `<button type="button" class="daybtn" data-a="editItem" data-k="day" data-p="days.${i}"><b>Giorno ${i + 1}</b><span class="small">${dt ? fmtDate(dt) : ''} ${esc(d.title || '')}</span><span class="small">${d.stops.length} ${d.stops.length === 1 ? 'tappa' : 'tappe'}</span></button>`; }).join('') : '<p class="small">Prima aggiungi un giorno dalla scheda Itinerario.</p>'}</div>`;
+  const o = getPath(t, path); if (!o) return null;
+  const i = +path.split('.').pop();
+  switch (kind) {
+    case 'day': return dayForm(t, o, i);
+    case 'leg': return `<div class="grid">${F('Nome tratta', path + '.name', o.name, { ph: 'es. Andata', cls: 'w2' })}${F('Da', path + '.from', o.from, { ph: 'es. Torino' })}${F('A', path + '.to', o.to, { ph: 'es. Marrakech' })}${F('Data', path + '.date', o.date, { type: 'date' })}</div>`;
+    case 'opt': return optForm(t, getPath(t, path.replace(/\.opts\.\d+$/, '')), o, path);
+    case 'transport': return `<div class="grid">${transportRow(t, o, path)}</div>`;
+    case 'stay': return `<div class="grid">${stayRow(t, o, path)}</div>`;
+    case 'cost': return `<div class="grid">${costForm(t, o, i)}</div>`;
+    case 'book': return `<div class="grid">${bookRow(t, o, path)}</div>`;
+    case 'pack': return `<div class="grid">${packRow(t, o, path)}</div>`;
+    case 'link': return `<div class="grid">${linkRow(t, o, path)}</div>`;
+  }
+  return null;
+}
+function itemTitle(t) {
+  const { kind, path, isNew } = ITEM;
+  if (kind === 'rates') return 'Valute e cambi';
+  if (kind === 'pickday') return 'Tappe: scegli il giorno';
+  if (isNew) return ITEM_NEW[kind];
+  return 'Modifica ' + ITEM_NAME[kind] + (kind === 'day' ? ' ' + (+path.split('.').pop() + 1) : '');
+}
+const sheetData = t => `<datalist id="regions">${[...new Set(t.days.map(d => (d.region || '').trim()).filter(Boolean))].map(r => `<option value="${esc(r)}">`).join('')}</datalist><datalist id="fareNames">${['Base', 'Light', 'Basic', 'Standard', 'Smart', 'Plus', 'Flex', 'Comfort'].map(x => `<option value="${x}">`).join('')}</datalist>`;
+function sheetHTML(t) {
+  const { kind, path, isNew } = ITEM, real = !!ITEM_NAME[kind] && kind in ITEM_NAME && !['rates', 'pickday'].includes(kind);
+  const foot = real ? `<div class="sheet-foot">${kind === 'day' && !isNew ? btn('Duplica il giorno', 'dupDay', `data-i="${path.split('.').pop()}"`, 'ghost') : ''}${isNew ? '' : btn('Elimina', 'delItem', '', 'danger')}</div>` : '';
+  return `<div class="sheet"><div class="sheet-head"><button type="button" class="linkbtn" data-a="itemCancel">${isNew ? 'Annulla' : 'Chiudi'}</button><b>${esc(itemTitle(t))}</b><button type="button" class="btn sm" data-a="itemDone">Fatto</button></div>
+    <div class="sheet-body" id="sheetbody">${sheetData(t)}${itemForm(t)}</div>${foot}</div>`;
+}
+function openItem(kind, path, isNew) {
+  const t = curTrip(); if (!t) return;
+  ITEM = { kind, path, isNew: !!isNew, snap: path && getPath(t, path) ? snapOf(getPath(t, path)) : '' };
+  if (itemForm(t) == null) { ITEM = null; return; }
+  dlg.className = 'sheetdlg'; dlg.innerHTML = sheetHTML(t); if (!dlg.open) dlg.showModal();
+  const sb = document.getElementById('sheetbody'); if (sb) sb.scrollTop = 0;
+}
+function refreshItem() {                                           // dopo ogni modifica che ridisegna la pagina: ridisegna anche la scheda
+  const t = curTrip(); if (!t || !ITEM) return;
+  const f = itemForm(t), sb = document.getElementById('sheetbody');
+  if (f == null || !sb) { ITEM = null; if (dlg.open) dlg.close(); return; }
+  const y = sb.scrollTop; sb.innerHTML = sheetData(t) + f; sb.scrollTop = y;
+  const h = dlg.querySelector('.sheet-head b'); if (h) h.textContent = itemTitle(t);
+}
+function removeAt(t, p, i) {                                       // toglie una voce da un elenco e pulisce i collegamenti
+  const arr = getPath(t, p), x = arr[i]; arr.splice(i, 1);
+  if (p === 'days') t.costs.forEach(c => { if (c.day === x.id) c.day = ''; });
+  if (/\.fares$/.test(p)) { const o = getPath(t, p.replace(/\.fares$/, '')); if (o.fare === x.id) o.fare = ''; }
+  if (/\.opts$/.test(p)) { const leg = getPath(t, p.replace(/\.opts$/, '')); if (leg.chosen === x.id) leg.chosen = null; }
+}
+dlg.addEventListener('close', () => {
+  const it = ITEM; ITEM = null; dlg.className = '';
+  if (!it) return;
+  const t = curTrip();
+  if (t && it.isNew && it.path) {
+    const o = getPath(t, it.path);
+    if (o && (it.discard || snapOf(o) === it.snap)) { const ix = it.path.lastIndexOf('.'); removeAt(t, it.path.slice(0, ix), +it.path.slice(ix + 1)); save(); }
+  }
+  render();
+});
 
 function openNewTrip() {
   openDlg(`<form data-form="newTrip"><h3 class="disp">Nuovo viaggio</h3>
@@ -67,7 +143,7 @@ function openSettings() {
 }
 async function openPlaceSearch(path) {
   const stop = getPath(curTrip(), path), pre = /^stays\./.test(path) ? [stop.name, stop.city].filter(Boolean).join(' ') : stop.name;
-  openDlg(`<form data-form="geo" data-p="${path}"><h3 class="disp">Cerca il luogo</h3><div class="inl"><input type="text" name="q" value="${esc(pre)}" style="flex:1;min-width:200px" autofocus placeholder="es. Machu Picchu, Perù"><button class="btn" type="submit">Cerca</button></div>
+  openDlg2(`<form data-form="geo" data-p="${path}"><h3 class="disp">Cerca il luogo</h3><div class="inl"><input type="text" name="q" value="${esc(pre)}" style="flex:1;min-width:200px" autofocus placeholder="es. Machu Picchu, Perù"><button class="btn" type="submit">Cerca</button></div>
     <ul class="results" id="georesults"></ul><p class="small">Aggiungi lo Stato per essere più preciso. La quota arriva in automatico.</p><button type="button" class="btn ghost sm" data-a="closeDlg">Chiudi</button></form>`);
 }
 let GEO = { p: '', list: [] };
@@ -106,7 +182,7 @@ document.addEventListener('change', ev => {
   else if (ty === 'curs') {
     const codes = [...new Set(el.value.toUpperCase().split(/[^A-Z]+/).filter(c => c.length === 3 && c !== 'EUR'))];
     t.curs = ['EUR', ...codes]; sanitizeCurs(t); if (codes.length && !Object.keys(S.rates).length) fetchRates(true);
-    save(); refreshCurSelects(t); return;
+    save(); refreshCurSelects(t); if (ITEM && ITEM.kind === 'rates') render(); return;
   } else if (ty === 'done') { v = el.value === 'yes' ? true : el.value === 'no' ? false : null; }
   else v = el.value;
   setPath(root, b, v);
@@ -167,12 +243,13 @@ document.addEventListener('click', async ev => {
   pendingRender = false;
   switch (a) {
     case 'nav': document.body.classList.toggle('nav-open'); break;
-    case 'closeDlg': dlg.close(); break;
+    case 'closeDlg': (dlg2.open ? dlg2 : dlg).close(); break;
     case 'newTrip': document.body.classList.remove('nav-open'); openNewTrip(); break;
     case 'settings': document.body.classList.remove('nav-open'); openSettings(); break;
     case 'edit': location.hash = `#/t/${t.id}/edit`; break;
     case 'view': location.hash = `#/t/${t.id}`; break;
     case 'tab': UI.tab[t.id] = D.id; saveUI(); render(); break;
+    case 'setEst': UI.noEst = UI.noEst || {}; UI.noEst[t.id] = D.v === '0'; saveUI(); render(); break;
     case 'openAll': t.days.forEach(d => { UI.open[t.id + ':d:' + d.id] = D.v === '1'; }); saveUI(); render(); break;
     case 'elevMode': UI.flt[t.id + ':elev'] = D.v; saveUI(); render(); break;
     case 'color': t.color = D.c; save(); render(); break;
@@ -185,12 +262,22 @@ document.addEventListener('click', async ev => {
     }
     case 'del': {
       if (!confirm('Eliminare?')) break;
-      const arr = getPath(t, D.p), i = +D.i, x = arr[i];
-      arr.splice(i, 1);
-      if (D.p === 'days') t.costs.forEach(c => { if (c.day === x.id) c.day = ''; });
-      if (/\.fares$/.test(D.p)) { const o = getPath(t, D.p.replace(/\.fares$/, '')); if (o.fare === x.id) o.fare = ''; }
-      if (/\.opts$/.test(D.p)) { const leg = getPath(t, D.p.replace(/\.opts$/, '')); if (leg.chosen === x.id) leg.chosen = null; }
-      save(); render(); break;
+      removeAt(t, D.p, +D.i); save(); render(); break;
+    }
+    case 'addItem': {
+      const k = D.k, ap = k === 'opt' ? `flights.legs.${D.leg}.opts` : ITEM_ARR[k], arr = getPath(t, ap), x = NEW[k]();
+      if (k === 'stay' && arr.length) x.in = arr[arr.length - 1].out || '';
+      arr.push(x); save(); openItem(k, `${ap}.${arr.length - 1}`, true); break;
+    }
+    case 'editItem': openItem(D.k, D.p, false); break;
+    case 'openRates': openItem('rates', '', false); break;
+    case 'pickDay': openItem('pickday', '', false); break;
+    case 'itemDone': dlg.close(); break;
+    case 'itemCancel': if (ITEM) ITEM.discard = true; dlg.close(); break;
+    case 'delItem': {
+      if (!ITEM || !confirm('Eliminare questa voce?')) break;
+      const p = ITEM.path, ix = p.lastIndexOf('.'); ITEM = null; dlg.close();
+      removeAt(t, p.slice(0, ix), +p.slice(ix + 1)); save(); render(); break;
     }
     case 'mv': moveIn(getPath(t, D.p), +D.i, +D.dir); save(); render(); break;
     case 'mkDays': {
@@ -199,7 +286,7 @@ document.addEventListener('click', async ev => {
       for (let i = 0; i < n; i++) t.days.push(NEW.day());
       save(); render(); break;
     }
-    case 'dupDay': { const i = +D.i, c = cloneIds(t.days[i]); c.title = c.title ? c.title + ' (copia)' : ''; t.days.splice(i + 1, 0, c); save(); render(); break; }
+    case 'dupDay': { const i = +D.i, c = cloneIds(t.days[i]); c.title = c.title ? c.title + ' (copia)' : ''; t.days.splice(i + 1, 0, c); save(); if (ITEM) { ITEM = null; dlg.close(); } render(); break; }
     case 'sortItems': { const it = t.days[+D.i].items; it.sort((x, y) => (x.t || '99:99') < (y.t || '99:99') ? -1 : (x.t || '99:99') > (y.t || '99:99') ? 1 : 0); save(); render(); break; }
     case 'paidEst': {
       const c = t.costs[+D.i], amt = num(c.amt);
@@ -216,7 +303,7 @@ document.addEventListener('click', async ev => {
       const nm = (r.name || r.display_name.split(',')[0]).trim();
       if (/^stays\./.test(GEO.p)) { if (!s.city) s.city = (r.display_name.split(',')[1] || '').trim(); } else s.name = nm;
       s.lat = +(+r.lat).toFixed(5); s.lng = +(+r.lon).toFixed(5);
-      dlg.close(); save(); render();
+      dlg2.close(); save(); render();
       const alt = await elevationAt(s.lat, s.lng);
       if (alt != null) { s.alt = alt; save(); render(); toast(nm + ': ' + nf0.format(alt) + ' m'); } else toast('Luogo aggiunto: la quota non è disponibile, scrivila a mano');
       break;
@@ -226,7 +313,7 @@ document.addEventListener('click', async ev => {
       l.ref.paid = l.isPaid ? '' : +((l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1)).toFixed(2);
       save(); render(); break;
     }
-    case 'rates': await fetchRates(false); if (dlg.open) openSettings(); break;
+    case 'rates': await fetchRates(false); if (ITEM) refreshItem(); else if (dlg.open) openSettings(); break;
     case 'lockRates': lockRates(t); save(); render(); toast('Cambio bloccato'); break;
     case 'reroute': t.route = {}; save(); render(); toast('Ricalcolo le strade…'); break;
     case 'dupTrip': { const c = cloneIds(t); c.id = uid(); c.name += ' (copia)'; c.done = null; S.trips.push(c); save(); location.hash = `#/t/${c.id}/edit`; break; }

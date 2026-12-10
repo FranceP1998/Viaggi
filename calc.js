@@ -27,20 +27,56 @@ function linesOf(t) {
 }
 const lineEst = (t, l) => toEur(t, l.cur, l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1);
 const lineEur = (t, l) => l.paid != null ? toEur(t, l.cur, l.paid) : lineEst(t, l);
+/* stime: una spesa segnata "È una stima" non è da pagare finché non la segni pagata.
+   Si possono vedere i totali con o senza stime (scelta salvata su questo dispositivo). */
+const showEst = t => !(UI.noEst && UI.noEst[t.id]);
 function totals(t) {
-  const lines = linesOf(t).map(l => ({ ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid: l.paid != null }));
-  const total = sum(lines, l => l.eur), paid = sum(lines.filter(l => l.isPaid), l => l.eur);
+  const sh = showEst(t);
+  const lines = linesOf(t).map(l => {
+    const isPaid = l.paid != null, isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid;
+    return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, isEst, off: isEst && !sh };
+  });
+  const vis = lines.filter(l => !l.off);
+  const total = sum(vis, l => l.eur), paid = sum(lines.filter(l => l.isPaid), l => l.eur);
+  const estTot = sum(lines.filter(l => l.isEst), l => l.eur), firm = sum(lines.filter(l => !l.isEst), l => l.eur);
   const byCat = {}, byDay = {};
-  lines.forEach(l => { byCat[l.cat] = (byCat[l.cat] || 0) + l.eur; if (l.day) byDay[l.day] = (byDay[l.day] || 0) + l.eur; });
+  vis.forEach(l => { byCat[l.cat] = (byCat[l.cat] || 0) + l.eur; if (l.day) byDay[l.day] = (byDay[l.day] || 0) + l.eur; });
   const days = nDays(t);
   const missing = [...new Set(lines.filter(l => l.cur !== 'EUR' && !rateOf(t, l.cur)).map(l => l.cur))];
-  return { lines, total, paid, topay: total - paid, byCat, byDay, perPerson: t.people ? total / t.people : total, perDay: days ? total / days : null, missing };
+  return { lines, total, paid, topay: firm - paid, firm, estTot, hasEst: lines.some(l => l.isEst), showEst: sh, byCat, byDay, perPerson: t.people ? total / t.people : total, perDay: days ? total / days : null, missing };
+}
+/* scadenza della cancellazione gratuita di un alloggio */
+function cancelChip(x) {
+  const d = parseISO(x.cancelBy); if (!d) return '';
+  const out = parseISO(x.out) || parseISO(x.in);
+  if (out && daysBetween(today(), out) < 0) return '';                  // soggiorno finito
+  const k = daysBetween(today(), d), tm = x.cancelTime ? ' alle ' + x.cancelTime : '';
+  if (k < 0) return `<span class="chip">cancellazione gratuita scaduta il ${fmtDateShort(d)}</span>`;
+  const when = k === 0 ? 'oggi' + tm : fmtDateShort(d) + tm + ` (tra ${k} g)`;
+  return `<span class="chip ${k <= 7 ? 'soon' : 'todo'}">cancella gratis entro ${when}</span>`;
 }
 
 /* ---------- da prenotare ---------- */
+const effStatus = o => num(o.paid) != null ? 'paid' : (o.status === 'booked' || o.status === 'paid' ? 'booked' : 'todo');
+/* righe di "Da prenotare": voci scritte a mano + voli scelti, trasporti, alloggi, attività e ingressi inseriti negli altri moduli */
+function bookRows(t) {
+  const M = t.modules, R = [];
+  const base = (o, extra) => Object.assign({ opens: o.opens || '', deadline: o.deadline || '', ref: o.ref || '', notes: '' }, extra);
+  const eff = effStatus;
+  const dr = (a, b) => { const x = parseISO(a), y = parseISO(b); return x ? fmtDateShort(x) + (y ? ' → ' + fmtDateShort(y) : '') : ''; };
+  if (M.book) t.book.forEach((b, i) => R.push(base(b, { key: 'b' + b.id, src: 'book', kind: 'book', path: `book.${i}`, what: b.what || '–', sub: '', notes: b.notes || '', url: b.url || '', status: b.status || 'todo', manual: true })));
+  if (M.flights) t.flights.legs.forEach((leg, li) => leg.opts.forEach((o, oi) => {
+    if (leg.chosen !== o.id) return; const f = chosenFare(o);
+    R.push(base(o, { key: 'f' + o.id, src: 'flights', kind: 'opt', path: `flights.legs.${li}.opts.${oi}`, what: 'Volo ' + (leg.name || '') + ': ' + (o.airline || 'volo') + (f ? ' · ' + fareName(f) : ''), sub: [o.from, o.to].filter(Boolean).map(codeOf).join(' → ') + (o.dep ? ' · ' + fmtDT(o.dep) : ''), url: o.link || '', status: eff(o), lineId: 'f' + o.id }));
+  }));
+  if (M.transport) t.transport.forEach((x, i) => R.push(base(x, { key: 't' + x.id, src: 'transport', kind: 'transport', path: `transport.${i}`, what: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), sub: x.date ? fmtDateShort(parseISO(x.date)) + (x.dep ? ' ' + x.dep : '') : '', url: x.url || '', notes: x.notes || '', status: eff(x), lineId: 't' + x.id })));
+  if (M.stays) t.stays.forEach((x, i) => R.push(base(x, { key: 's' + x.id, src: 'stays', kind: 'stay', path: `stays.${i}`, what: 'Alloggio: ' + (x.name || x.city || 'senza nome'), cancel: cancelChip(x), sub: dr(x.in, x.out), url: x.url || '', notes: x.notes || '', status: eff(x), lineId: 's' + x.id })));
+  if (M.costs) t.costs.forEach((c, i) => { if (BOOK_CATS.includes(c.cat) && !c.est) R.push(base(c, { key: 'c' + c.id, src: 'costs', kind: 'cost', path: `costs.${i}`, what: c.cat + ': ' + (c.desc || 'senza nome'), sub: '', url: '', status: eff(c), lineId: c.id })); });
+  R.forEach(r => { r.done = r.status !== 'todo'; r.isPaid = r.status === 'paid'; });
+  return R;
+}
 function bookStats(t) {
-  const n = t.book.length, ok = t.book.filter(b => b.status === 'booked' || b.status === 'paid').length;
-  return { n, ok };
+  const R = bookRows(t); return { n: R.length, ok: R.filter(r => r.done).length };
 }
 function deadlineChip(b) {
   if (b.status && b.status !== 'todo') return '';

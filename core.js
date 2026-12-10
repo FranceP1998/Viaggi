@@ -40,6 +40,7 @@ const DETOUR = { plane: 1, boat: 1.15, train: 1.2, car: 1.3, bus: 1.3, foot: 1.3
 const KINDS = { visit: 'Visita', move: 'Spostamento', flight: 'Volo', food: 'Pasto', sleep: 'Notte', tip: 'Nota' };
 const TRANSPORT_TYPES = { train: 'Treno', bus: 'Bus', boat: 'Traghetto / barca', car: 'Auto a noleggio', taxi: 'Taxi / transfer', other: 'Altro' };
 const BOOK_STATUS = { todo: 'Da prenotare', booked: 'Prenotato', paid: 'Prenotato e pagato' };
+const BOOK_CATS = ['Attività', 'Ingressi'];            // le spese di queste categorie compaiono anche in "Da prenotare"
 const COST_CATS = ['Voli', 'Trasporti', 'Alloggi', 'Attività', 'Ingressi', 'Pasti', 'Assicurazioni', 'Shopping', 'Altro'];
 const REGION_COLORS = ['#4F6A86', '#C48A1F', '#9B3F55', '#1D7390', '#3F7F5B', '#7A5BA6', '#B8603A', '#5E7F2A', '#B83D6A', '#6B7480'];
 const TRIP_COLORS = ['#1D7390', '#9B3F55', '#3F7F5B', '#C48A1F', '#7A5BA6', '#4F6A86', '#B8603A', '#B83D6A'];
@@ -146,6 +147,7 @@ function fixOpt(t, o) {                    // porta le offerte vecchie (un solo 
   }
   if (!Array.isArray(o.via)) { o.via = []; if (o.stops) o.notes = (o.notes ? o.notes + '\n' : '') + 'Scali: ' + o.stops; }
   o.nstops = o.via.length; if (o.fare === undefined) o.fare = '';
+  if (!o.status || o.status === 'paid') o.status = o.status === 'paid' ? 'booked' : 'todo';
 }
 function fixTrip(t) {
   const d = newTrip(); d.id = t.id || d.id;
