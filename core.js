@@ -89,6 +89,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nfp = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
+const CAR_RETURN_BUFFER = 45;                                     // minuti di anticipo alla riconsegna dell'auto
 const nf0 = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? null : n; };
 const has = v => v !== '' && v != null && !isNaN(+v);
@@ -162,6 +163,7 @@ function fixTrip(t) {
     if (l.needHold && l.want.hold === '') l.want.hold = t.people;      // vecchio "mi serve la stiva"
     l.opts.forEach(o => fixOpt(t, o));
   });
+  t.stays.forEach(x => { if (x.freeCancel === undefined) x.freeCancel = !!x.cancelBy; });   // prima la scadenza bastava a segnarla
   if (t.done === false && !t.idea) t.done = null;                    // “In programma” ora diventa “Fatto” da solo dopo il ritorno
   t.days.forEach(x => { x.items = x.items || []; x.stops = x.stops || []; });
   t.extras.forEach(e => { e.fx = e.fx || []; e.fx.forEach(f => { f.hide = f.hide || {}; f.drop = f.drop || {}; f.adds = f.adds || []; f.costs = f.costs || []; }); });

@@ -88,9 +88,15 @@ In Impostazioni → Generale. **In programma** passa tra i "Fatti" da solo il gi
 
 Nella scheda di un trasporto spunta "Andata e ritorno": compaiono data e orari del ritorno, che entra anche nell'itinerario. Il prezzo può essere una tariffa unica per andata e ritorno (default) oppure per ogni tratta (conta due volte).
 
-## Auto a noleggio: carburante stimato
+## Auto a noleggio: ritiro, riconsegna e carburante
 
-Aggiungi un trasporto di tipo "Auto a noleggio" e scrivi il **consumo medio** (litri ogni 100 km) e il **prezzo del carburante** al litro. Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km che scrivi a mano nella tappa) e mette nei costi una voce **Carburante stimato**, conteggiata tra le stime. Se indichi ritiro e riconsegna ("Riconsegna in un altro giorno") conta solo quel periodo. "Altri km" serve per giri non scritti nell'itinerario.
+Nei Trasporti scegli "Auto a noleggio": non ha "Da A" ma **data e ora di ritiro** e **data e ora di riconsegna**. Nel programma compaiono il ritiro e, il giorno della riconsegna, "essere alla riconsegna" **45 minuti prima** dell'orario (si cambia con `CAR_RETURN_BUFFER` in `core.js`).
+
+Scrivi il **consumo medio** (litri ogni 100 km), il **prezzo del carburante al litro** e la sua **valuta** (può essere diversa da quella del noleggio, per esempio dirham in Marocco). Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km scritti a mano nella tappa) tra ritiro e riconsegna e mette nei costi una voce **Carburante stimato**, tra le stime. "Altri km" serve per giri non scritti nell'itinerario.
+
+## Cancellazione gratuita
+
+Per alloggi, trasporti, offerte di volo, spese da prenotare e voci di "Da prenotare" c'è la spunta **Cancellazione gratuita**. Non è spuntata di default; se la spunti compaiono "gratis fino al" e l'ora, e la scadenza si vede nella scheda e in "Da prenotare".
 
 ## Esperienze facoltative (scheda "Esperienze facoltative")
 

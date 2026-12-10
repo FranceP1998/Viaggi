@@ -55,8 +55,8 @@ const NEW = {
   opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', nstops: 0, via: [], dur: '', cur: 'EUR', fares: [NEW.fare('Base')], fare: '', status: 'todo', opens: '', deadline: '', link: '', notes: '', paid: '', ref: '' }),
   fare: name => ({ id: uid(), name: name || '', price: '', incCabin: false, incHold: false, incSeat: false, addCabin: '', addHold: '', addSeat: '', incl: '' }),
   via: () => ({ id: uid(), code: '', arr: '', dep: '' }),
-  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', fuelL: '', fuelPrice: '', fuelExtra: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
-  stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', cancelBy: '', cancelTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
+  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', fuelL: '', fuelPrice: '', fuelCur: '', fuelExtra: '', freeCancel: false, cancelBy: '', cancelTime: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
+  stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', freeCancel: false, cancelBy: '', cancelTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
   link: () => ({ id: uid(), label: '', url: '', note: '' })
 };
@@ -181,21 +181,32 @@ function listEd(t, key, kind, rowFn, addLabel) {
 }
 const statusOpts = optsOf(BOOK_STATUS);
 const statusOpts2 = [['todo', BOOK_STATUS.todo], ['booked', 'Prenotato']];
-const bookFields = (p, x) => F('Stato della prenotazione', p + '.status', x.status === 'paid' ? 'booked' : (x.status || 'todo'), { type: 'select', opts: statusOpts2, r: true }) + F('Si apre il', p + '.opens', x.opens, { type: 'date' }) + F('Prenota entro', p + '.deadline', x.deadline, { type: 'date', r: true });
+const cancelFields = (p, x) => F('Cancellazione gratuita', p + '.freeCancel', !!x.freeCancel, { type: 'check', cls: 'w-all', r: true })
+  + (x.freeCancel ? F('Gratis fino al', p + '.cancelBy', x.cancelBy, { type: 'date' }) + F('Entro le (ora, facoltativa)', p + '.cancelTime', x.cancelTime, { type: 'time', cls: 'sm' }) : '');
+const bookFields = (p, x) => F('Stato della prenotazione', p + '.status', x.status === 'paid' ? 'booked' : (x.status || 'todo'), { type: 'select', opts: statusOpts2, r: true }) + F('Si apre il', p + '.opens', x.opens, { type: 'date' }) + F('Prenota entro', p + '.deadline', x.deadline, { type: 'date', r: true }) + cancelFields(p, x);
 const bookRow = (t, b, p) => F('Cosa', p + '.what', b.what, { cls: 'w2', ph: 'es. Ingresso Machu Picchu' }) + F('A che punto sei', p + '.status', b.status, { type: 'select', opts: statusOpts, r: true })
   + F('Apre il', p + '.opens', b.opens, { type: 'date' }) + F('Prenota entro', p + '.deadline', b.deadline, { type: 'date', r: true }) + F('Link', p + '.url', b.url, { type: 'url', ph: 'https://…' })
-  + F('Codice prenotazione', p + '.ref', b.ref) + F('Note', p + '.notes', b.notes, { cls: 'w2' });
+  + cancelFields(p, b) + F('Codice prenotazione', p + '.ref', b.ref) + F('Note', p + '.notes', b.notes, { cls: 'w2' });
 function fuelText(t, x) {
   const f = fuelOf(t, x);
   if (!f) return 'Scrivi il consumo e il prezzo del carburante: la spesa compare nei costi come stima.';
-  return `Carburante stimato: <b>${money(x.cur || 'EUR', f.cost)}</b> · ${nf0.format(f.km)} km × ${f.l100} l/100 km = ${nf0.format(f.liters)} litri.`
+  return `Carburante stimato: <b>${money(f.cur, f.cost)}</b> · ${nf0.format(f.km)} km × ${f.l100} l/100 km = ${nf0.format(f.liters)} litri.`
     + (f.n ? ` Km presi da ${f.n} ${f.n === 1 ? 'tragitto' : 'tragitti'} in auto dell’itinerario${f.missing ? `, ma per ${f.missing} manca la posizione: cerca il luogo nelle tappe o scrivi i km a mano` : ''}.` : ' Nell’itinerario non ci sono tragitti in auto: scrivili come tappe “Auto” o aggiungi i km sotto.');
 }
 const fuelFields = (t, x, p) => F('Consumo medio (litri ogni 100 km)', p + '.fuelL', x.fuelL, { num: true, cls: 'sm', r: true, ph: 'es. 6,5' })
-  + F('Prezzo carburante (al litro' + curTag(x) + ')', p + '.fuelPrice', x.fuelPrice, { num: true, cls: 'sm', r: true, ph: 'es. 1,85' })
+  + F('Prezzo carburante al litro', p + '.fuelPrice', x.fuelPrice, { num: true, cls: 'sm', r: true, ph: 'es. 1,85' }) + F('Valuta del carburante', p + '.fuelCur', x.fuelCur || x.cur || 'EUR', { type: 'select', opts: curOpts(t), cls: 'sm', r: true })
   + F('Altri km non in itinerario (facoltativo)', p + '.fuelExtra', x.fuelExtra, { num: true, cls: 'sm', r: true })
   + `<p class="small w-all" data-fuel>${fuelText(t, x)}</p>`;
-const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Da', p + '.from', x.from) + F('A', p + '.to', x.to)
+const carRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Noleggiatore', p + '.operator', x.operator, { ph: 'es. Hertz' })
+  + F('Dove ritiri e riconsegni (facoltativo)', p + '.from', x.from, { cls: 'w2' })
+  + F('Data di ritiro', p + '.date', x.date, { type: 'date' }) + F('Ora di ritiro', p + '.dep', x.dep, { type: 'time', cls: 'sm' })
+  + F('Data di riconsegna', p + '.retDate', x.retDate, { type: 'date' }) + F('Ora di riconsegna', p + '.retDep', x.retDep, { type: 'time', cls: 'sm' })
+  + `<p class="small w-all">Nel programma compare di essere alla riconsegna ${CAR_RETURN_BUFFER} minuti prima dell’orario.</p>`
+  + fuelFields(t, x, p)
+  + F('Prezzo del noleggio', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm' })
+  + F('Il prezzo è', p + '.scope', x.scope || 'sh', { type: 'select', opts: [['sh', 'in totale'], ['pp', 'a testa']] }) + bookFields(p, x)
+  + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
+const transportRow = (t, x, p) => x.type === 'car' ? carRow(t, x, p) : F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Da', p + '.from', x.from) + F('A', p + '.to', x.to)
   + F('Data', p + '.date', x.date, { type: 'date' }) + F('Partenza', p + '.dep', x.dep, { type: 'time', cls: 'sm' }) + F('Arrivo', p + '.arr', x.arr, { type: 'time', cls: 'sm' })
   + F(x.type === 'car' ? 'Riconsegna in un altro giorno' : 'Andata e ritorno', p + '.rt', !!x.rt, { type: 'check', cls: 'w-all', r: true })
   + (x.rt && x.type === 'car' ? F('Data di riconsegna', p + '.retDate', x.retDate, { type: 'date' }) : '')
@@ -207,7 +218,6 @@ const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'selec
 const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es. Hotel Casa Andina' }) + F('Città', p + '.city', x.city) + F('Check-in', p + '.in', x.in, { type: 'date', r: true }) + F('Check-out', p + '.out', x.out, { type: 'date', r: true })
   + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm', r: true })
   + F('Importo riferito a', p + '.scope', x.scope, { type: 'select', opts: [['sh', 'tutti insieme'], ['pp', 'ogni persona']] }) + bookFields(p, x)
-  + F('Cancellazione gratuita entro', p + '.cancelBy', x.cancelBy, { type: 'date' }) + F('Ora limite (facoltativa)', p + '.cancelTime', x.cancelTime, { type: 'time', cls: 'sm' })
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
   + `<div class="f"><span>Posizione sulla mappa</span><div class="inl tight"><button type="button" class="btn sm" data-a="geo" data-p="${p}">${icon('search', 15)} Cerca</button><span class="small">${hasLL(x) ? 'trovata' : 'non impostata'}</span></div></div>` + F('Latitudine', p + '.lat', x.lat, { num: true, cls: 'sm' }) + F('Longitudine', p + '.lng', x.lng, { num: true, cls: 'sm' }) + F('Quota (m)', p + '.alt', x.alt, { num: true, cls: 'sm' }) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' })
   + (stayNights(x) ? `<p class="small w-all">${stayNights(x)} notti</p>` : '');

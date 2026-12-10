@@ -212,12 +212,14 @@ function transportView(t) {
   const list = t.transport.map((x, i) => ({ x, i })).sort((a, b) => ((a.x.date || '9') + (a.x.dep || '')) < ((b.x.date || '9') + (b.x.dep || '')) ? -1 : 1);
   return `<div class="cards">${list.map(({ x, i }) => {
     const dt = parseISO(x.date), pr = num(x.price);
-    return `<div class="infocard"><div class="ic-ico">${icon(x.type, 24)}</div><div class="ic-main"><h4>${esc(x.from || '?')} ${x.rt && x.type !== 'car' ? '⇄' : '→'} ${esc(x.to || '?')}</h4>
-      <p class="small">${esc(TRANSPORT_TYPES[x.type] || '')}${x.operator ? ' · ' + esc(x.operator) : ''}</p>
-      <p>${dt ? fmtDate(dt) : 'Data da decidere'}${x.dep ? ', ' + esc(x.dep) + (x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
-      ${x.rt && x.type === 'car' ? `<p>Riconsegna: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}</p>` : x.rt ? `<p>Ritorno: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) + (x.retArr ? ' → ' + esc(x.retArr) : '') : ''}</p>` : ''}
+    const car = x.type === 'car', rdt = parseISO(x.retDate);
+    return `<div class="infocard"><div class="ic-ico">${icon(x.type, 24)}</div><div class="ic-main"><h4>${car ? 'Auto a noleggio' + (x.operator ? ' · ' + esc(x.operator) : '') : `${esc(x.from || '?')} ${x.rt ? '⇄' : '→'} ${esc(x.to || '?')}`}</h4>
+      <p class="small">${car ? esc(x.from || '') : esc(TRANSPORT_TYPES[x.type] || '') + (x.operator ? ' · ' + esc(x.operator) : '')}</p>
+      <p>${car ? 'Ritiro: ' : ''}${dt ? fmtDate(dt) : 'data da decidere'}${x.dep ? ', ' + esc(x.dep) + (!car && x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
+      ${car ? `<p>Riconsegna: ${rdt ? fmtDate(rdt) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) : ''}</p>` : x.rt ? `<p>Ritorno: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) + (x.retArr ? ' → ' + esc(x.retArr) : '') : ''}</p>` : ''}
       ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}${x.rt && x.type !== 'car' ? (x.rtMode === 'each' ? ' · per ogni tratta' : ' · andata e ritorno') : ''}</span></p>` : ''}
-      ${x.type === 'car' && fuelOf(t, x) ? `<p class="small">Carburante stimato: <b>${money(x.cur, fuelOf(t, x).cost)}</b> (${nf0.format(fuelOf(t, x).km)} km)</p>` : ''}
+      ${x.type === 'car' && fuelOf(t, x) ? `<p class="small">Carburante stimato: <b>${money(fuelOf(t, x).cur, fuelOf(t, x).cost)}</b> (${nf0.format(fuelOf(t, x).km)} km)</p>` : ''}
+      ${cancelChip(x) ? `<p>${cancelChip(x)}</p>` : ''}
       <p>${statusChip(effStatus(x))}${accText(x) ? ` <span class="small">${esc(accText(x))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
