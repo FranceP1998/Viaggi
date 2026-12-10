@@ -212,11 +212,12 @@ function transportView(t) {
   const list = t.transport.map((x, i) => ({ x, i })).sort((a, b) => ((a.x.date || '9') + (a.x.dep || '')) < ((b.x.date || '9') + (b.x.dep || '')) ? -1 : 1);
   return `<div class="cards">${list.map(({ x, i }) => {
     const dt = parseISO(x.date), pr = num(x.price);
-    return `<div class="infocard"><div class="ic-ico">${icon(x.type, 24)}</div><div class="ic-main"><h4>${esc(x.from || '?')} ${x.rt ? '⇄' : '→'} ${esc(x.to || '?')}</h4>
+    return `<div class="infocard"><div class="ic-ico">${icon(x.type, 24)}</div><div class="ic-main"><h4>${esc(x.from || '?')} ${x.rt && x.type !== 'car' ? '⇄' : '→'} ${esc(x.to || '?')}</h4>
       <p class="small">${esc(TRANSPORT_TYPES[x.type] || '')}${x.operator ? ' · ' + esc(x.operator) : ''}</p>
       <p>${dt ? fmtDate(dt) : 'Data da decidere'}${x.dep ? ', ' + esc(x.dep) + (x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
-      ${x.rt ? `<p>Ritorno: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) + (x.retArr ? ' → ' + esc(x.retArr) : '') : ''}</p>` : ''}
-      ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}${x.rt ? (x.rtMode === 'each' ? ' · per ogni tratta' : ' · andata e ritorno') : ''}</span></p>` : ''}
+      ${x.rt && x.type === 'car' ? `<p>Riconsegna: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}</p>` : x.rt ? `<p>Ritorno: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) + (x.retArr ? ' → ' + esc(x.retArr) : '') : ''}</p>` : ''}
+      ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}${x.rt && x.type !== 'car' ? (x.rtMode === 'each' ? ' · per ogni tratta' : ' · andata e ritorno') : ''}</span></p>` : ''}
+      ${x.type === 'car' && fuelOf(t, x) ? `<p class="small">Carburante stimato: <b>${money(x.cur, fuelOf(t, x).cost)}</b> (${nf0.format(fuelOf(t, x).km)} km)</p>` : ''}
       <p>${statusChip(effStatus(x))}${accText(x) ? ` <span class="small">${esc(accText(x))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
@@ -239,6 +240,7 @@ function staysView(t) {
 function lineEditB(t, l) {                                           // "Modifica" di una riga di costo: apre la scheda da cui arriva
   let k = 'cost', p;
   if (l.src === 'costs') p = costPath(t._real || t, l.ref);
+  else if (l.src === 'fuel') { k = 'transport'; p = 'transport.' + t.transport.findIndex(x => x === l.tref); }
   else if (l.src === 'transport') { k = 'transport'; p = 'transport.' + t.transport.findIndex(x => x === l.ref); }
   else if (l.src === 'stays') { k = 'stay'; p = 'stays.' + t.stays.findIndex(x => x === l.ref); }
   else { k = 'opt'; t.flights.legs.forEach((g, gi) => { const j = g.opts.findIndex(x => x === l.ref); if (j >= 0) p = `flights.legs.${gi}.opts.${j}`; }); }
@@ -259,7 +261,7 @@ function costsView(t, T) {
     <tr><td>A testa (${t.people})</td><td>${eur(T.perPerson)}</td></tr>${T.perDay ? `<tr><td>Al giorno</td><td>${eur(T.perDay)}</td></tr>` : ''}</table></div></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Voce</th><th class="r">Importo</th><th class="r">Totale €</th><th></th></tr></thead><tbody>
   ${Object.keys(groups).sort().map(c => `<tr class="sum"><td colspan="2">${esc(c)}</td><td class="r">${eur(sum(groups[c], l => l.off ? 0 : l.eur))}</td><td></td></tr>` + groups[c].map(l => `<tr class="${l.isPaid ? 'paid' : ''}${l.off ? ' dim' : ''}"><td>${esc(l.desc)}${l.day ? ` <span class="small">(giorno ${t.days.findIndex(d => d.id === l.day) + 1})</span>` : ''}</td>
-    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}${l.real ? '<div class="small">cambio reale</div>' : ''}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : l.accEur ? `<span class="chip todo">restano ${eur(l.eur - l.accEur)}</span> <span class="small">acconto ${eur(l.accEur)}</span>` : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button> ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
+    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}${l.real ? '<div class="small">cambio reale</div>' : ''}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : l.accEur ? `<span class="chip todo">restano ${eur(l.eur - l.accEur)}</span> <span class="small">acconto ${eur(l.accEur)}</span>` : '<span class="chip todo">da pagare</span>'} ${l.src === 'fuel' ? '' : `<button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button>`} ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
   </tbody></table></div>`;
 }
 

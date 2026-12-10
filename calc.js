@@ -19,12 +19,32 @@ function linesOf(t) {
     const c = fareCost(t, leg, o, f);
     push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, ...payOf(o), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
-  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?') + (x.rt ? ' (andata e ritorno)' : ''), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: x.rt && x.rtMode === 'each' ? 2 : 1, ...payOf(x), day: dayIdOf(t, x.date), ref: x }));
+  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?') + (x.rt && x.type !== 'car' ? ' (andata e ritorno)' : ''), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: x.rt && x.type !== 'car' && x.rtMode === 'each' ? 2 : 1, ...payOf(x), day: dayIdOf(t, x.date), ref: x }));
+  if (M.transport) t.transport.forEach(x => {                          // carburante stimato per le auto a noleggio
+    const f = fuelOf(t, x); if (!f || !(f.cost > 0)) return;
+    L.push({ id: 'fuel' + x.id, src: 'fuel', cat: 'Carburante', desc: 'Carburante stimato: ' + (x.from || x.to || 'auto') + ' (' + nf0.format(f.km) + ' km, ' + f.l100 + ' l/100 km)', amt: f.cost, cur: x.cur || 'EUR', scope: 'sh', mult: 1, paid: null, acc: null, accEur: null, paidEur: null, day: '', ref: { est: true }, tref: x });
+  });
   if (M.stays) t.stays.forEach(x => {
     const n = stayNights(x), p = num(x.price);
     push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, ...payOf(x), day: dayIdOf(t, x.in), ref: x });
   });
   return L;
+}
+/* carburante di un'auto a noleggio: km in auto dell'itinerario (strada vera, stima o scritti a mano) × consumo × prezzo al litro.
+   Se il noleggio ha data di ritiro e di riconsegna conta solo il periodo; altrimenti tutti i tragitti in auto. */
+function fuelOf(t, x) {
+  if (x.type !== 'car') return null;
+  const l100 = num(x.fuelL), pr = num(x.fuelPrice); if (!(l100 > 0) || !(pr > 0)) return null;
+  const E = eff(t), a = dayIdxOf(E, x.date), b = x.rt ? dayIdxOf(E, x.retDate) : -1;
+  let km = 0, missing = 0, n = 0;
+  legsOf(E).forEach(l => {
+    if (l.mode !== 'car') return;
+    if (a >= 0 && b >= 0 && (l.di < a || l.di > b)) return;
+    const i = legInfo(E, l); n++; if (i.km == null) missing++; else km += i.km;
+  });
+  const extra = num(x.fuelExtra) || 0; km += extra;
+  const liters = km * l100 / 100;
+  return { km, n, missing, extra, l100, liters, cost: liters * pr, price: pr };
 }
 const lineEst = (t, l) => toEur(t, l.cur, l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1);
 /* Acconto e saldo: se hai pagato in valuta straniera puoi scrivere quanti euro ti hanno addebitato davvero (il cambio di quel giorno).
@@ -53,7 +73,7 @@ function totals(t) {
   t = eff(t);
   const sh = showEst(t);
   const lines = linesOf(t).map(l => {
-    const isPaid = l.paid != null, accEur = !isPaid ? accEurOf(t, l) : 0, real = isPaidReal(l), isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid && !accEur;
+    const isPaid = l.paid != null, accEur = !isPaid ? accEurOf(t, l) : 0, real = isPaidReal(l), isEst = !!((l.src === 'costs' || l.src === 'fuel') && l.ref.est) && !isPaid && !accEur;
     return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, accEur, real, isEst, off: isEst && !sh };
   });
   const vis = lines.filter(l => !l.off);
@@ -247,6 +267,7 @@ function autoItems(t) {
   });
   if (M.transport) t.transport.forEach(x => {                          // il ritorno compare nel suo giorno
     if (!x.rt) return; const i = dayIdxOf(t, x.retDate); if (i < 0) return;
+    if (x.type === 'car') { L.push({ di: i, start: null, k: 'move', src: 'Trasporti', text: 'Riconsegna auto a noleggio' + (x.operator ? ' · ' + x.operator : ''), pos: 'end' }); return; }
     const s = parseT(x.retDep); let e = parseT(x.retArr); if (e != null && s != null && e < s) e += 1440;
     L.push({ di: i, start: s, end: e, k: 'move', src: 'Trasporti', text: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ' (ritorno): ' + (x.to || '?') + ' → ' + (x.from || '?') + (x.operator ? ' · ' + x.operator : ''), pos: 'end' });
   });

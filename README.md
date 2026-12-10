@@ -88,6 +88,10 @@ In Impostazioni → Generale. **In programma** passa tra i "Fatti" da solo il gi
 
 Nella scheda di un trasporto spunta "Andata e ritorno": compaiono data e orari del ritorno, che entra anche nell'itinerario. Il prezzo può essere una tariffa unica per andata e ritorno (default) oppure per ogni tratta (conta due volte).
 
+## Auto a noleggio: carburante stimato
+
+Aggiungi un trasporto di tipo "Auto a noleggio" e scrivi il **consumo medio** (litri ogni 100 km) e il **prezzo del carburante** al litro. Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km che scrivi a mano nella tappa) e mette nei costi una voce **Carburante stimato**, conteggiata tra le stime. Se indichi ritiro e riconsegna ("Riconsegna in un altro giorno") conta solo quel periodo. "Altri km" serve per giri non scritti nell'itinerario.
+
 ## Esperienze facoltative (scheda "Esperienze facoltative")
 
 Attiva la scheda da Impostazioni → "Cosa include il viaggio". Un **extra** è un'attività o un'alternativa che puoi scegliere o togliere con un tocco: quando cambia, cambiano subito programma, giorni, costi, mappa e km. Ogni card dice quanto costa o fa risparmiare a testa e se aggiunge o toglie giorni.
