@@ -130,7 +130,7 @@ function hav(a, b) {
 }
 
 /* ---------- stato ---------- */
-const DEFAULT = { v: 1, trips: [], rates: {}, ratesTs: null };
+const DEFAULT = { v: 1, trips: [], rates: {}, ratesTs: null, gone: [] };
 function newTrip(o = {}) {
   const modules = {}; MODULES.forEach(m => { modules[m.id] = o.modules ? !!o.modules[m.id] : m.def; });
   return {
@@ -179,7 +179,17 @@ function loadUI() {
 let S = load();
 let UI = loadUI();
 const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(UI)); } catch (e) { /* ignora */ } };
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage pieno o bloccato */ } schedulePush(); }
+/* Ogni viaggio ricorda quando è stato modificato l'ultima volta (mod): serve a unire le modifiche di due dispositivi senza perdere niente. */
+let REV = 0, SNAP = {};
+const tripSig = t => JSON.stringify(t, (k, v) => k === 'mod' ? undefined : v);
+function snapAll() { SNAP = {}; S.trips.forEach(t => { SNAP[t.id] = tripSig(t); }); }
+snapAll();
+function save() {
+  REV++; const now = Date.now();
+  S.trips.forEach(t => { const g = tripSig(t); if (SNAP[t.id] !== g) { SNAP[t.id] = g; t.mod = now; } });
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage pieno o bloccato */ }
+  schedulePush();
+}
 const tripById = id => S.trips.find(t => t.id === id);
 
 /* ---------- date e stato di un viaggio ---------- */
@@ -287,7 +297,7 @@ async function api(action, body) {
 }
 function adopt(remote, version) {
   const sync = S.sync;
-  S = normalize(remote); S.sync = { ...sync, version, status: 'ok', ts: Date.now() };
+  S = normalize(remote); S.sync = { ...sync, version, status: 'ok', ts: Date.now() }; snapAll();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
 }
 function humanErr(m) {
@@ -310,30 +320,58 @@ function paintSync() {
 }
 function schedulePush() {
   if (!canSync()) return;
-  clearTimeout(pushTimer); pushTimer = setTimeout(push, 1200);
+  clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = null; push(); }, 1200);
 }
+/* unisce i dati di questo dispositivo con quelli su Drive: per ogni viaggio vince la modifica più recente, nessun viaggio si perde */
+function mergeData(loc, rem) {
+  const out = normalize(clone(rem)), gone = [...new Set([...(loc.gone || []), ...(rem.gone || [])])];
+  loc.trips.forEach(lt => {
+    const i = out.trips.findIndex(x => x.id === lt.id);
+    if (i < 0) { if (!gone.includes(lt.id)) out.trips.push(lt); }
+    else if ((lt.mod || 0) >= (out.trips[i].mod || 0)) out.trips[i] = lt;
+  });
+  out.trips = out.trips.filter(t => !gone.includes(t.id)); out.gone = gone;
+  return out;
+}
+let pushing = false;
 async function push() {
   if (!canSync()) return;
-  pushTimer = null;
+  if (pushing) return;                                              // un salvataggio è già in corso: alla fine ne parte un altro con tutto
+  pushing = true; clearTimeout(pushTimer); pushTimer = null;      // (le modifiche fatte durante il salvataggio le rimanda il ciclo qui sotto)
   try {
-    const res = await api('save', { code: S.sync.code, data: payload(), base: S.sync.version || 0 });
-    if (res.ok) { S.sync.version = res.version; S.sync.status = 'ok'; S.sync.ts = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ } }
-    else if (res.conflict) { adopt(res.data, res.version); render(); toast('Nel frattempo c’è stata un’altra modifica: ho caricato la versione più recente'); }
-    else toast('Salvataggio su Drive non riuscito' + (res.error ? ': ' + res.error : ''));
+    for (let i = 0; i < 5; i++) {
+      const sent = REV;
+      const res = await api('save', { code: S.sync.code, data: payload(), base: S.sync.version || 0 });
+      if (res.ok) {
+        S.sync.version = res.version; S.sync.status = 'ok'; S.sync.ts = Date.now(); S.sync.lastErr = '';
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
+        if (REV === sent) break;                                    // nel frattempo hai modificato altro: lo mando subito
+      } else if (res.conflict) {                                    // su Drive c'è una versione più nuova: unisco senza perdere le tue modifiche
+        const sync = S.sync; S = mergeData(S, res.data); S.sync = { ...sync, version: res.version, status: 'ok' }; snapAll();
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
+        render(); toast('Ho unito le modifiche fatte da un altro dispositivo');
+      } else { toast('Salvataggio su Drive non riuscito' + (res.error ? ': ' + res.error : '')); break; }
+    }
   } catch (e) { if (S.sync) { S.sync.status = 'offline'; S.sync.lastErr = e.message; } }
+  pushing = false;
+  if (pushTimer === null && S.sync && S.sync.status === 'offline') schedulePush2();
   paintSync();
 }
+function schedulePush2() { clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = null; push(); }, 20000); }       // senza rete riprova da solo
 async function pull(silent) {
-  if (!canSync() || pushTimer) return;
+  if (!canSync() || pushTimer || pushing) return;
   const a = document.activeElement;
   if (silent && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;     // non interrompere chi sta scrivendo
+  if (silent && document.querySelector('dialog[open]')) return;               // né chi ha una scheda aperta
+  const rev0 = REV;
   try {
     const v = await api('ver', { code: S.sync.code });
     if (!v.ok) { S.sync.status = 'offline'; S.sync.lastErr = v.error || 'errore del servizio'; if (!silent) toast(humanErr(v.error) || 'Errore del servizio'); }
     else if (v.version === 0) await push();                                    // niente ancora su Drive: parte da questo dispositivo
     else if (v.version !== (S.sync.version || 0)) {
       const g = await api('get', { code: S.sync.code });
-      if (g.ok && g.exists) { adopt(g.data, g.version); render(); if (!silent) toast('Aggiornato con le ultime modifiche'); }
+      // se nel frattempo hai modificato qualcosa, NON sostituisco niente: il salvataggio unirà le due versioni
+      if (g.ok && g.exists && rev0 === REV && !pushTimer && !pushing) { adopt(g.data, g.version); render(); if (!silent) toast('Aggiornato con le ultime modifiche'); }
     } else { S.sync.status = 'ok'; S.sync.ts = Date.now(); }
   } catch (e) { S.sync.status = 'offline'; S.sync.lastErr = e.message; }
   paintSync();

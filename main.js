@@ -192,6 +192,8 @@ document.addEventListener('change', ev => {
   }
   if (/^tz\./.test(b)) setPath(root, b, String(v).trim());
   if (b === 'done' && v === true) lockRates(t);
+  const pm = b.match(/^(.*)\.(paid|acc)$/);                     // pagato o acconto: la voce risulta anche prenotata
+  if (pm && v !== '' && v != null) markBooked(root, pm[1]);
   save();
   if (/^(flights|tz)\./.test(b) || b === 'people') softFlights(t);
   const im = b.match(/^days\.(\d+)\.items\./); if (im && el.tagName !== 'SELECT') refreshTimes(t, +im[1]);
@@ -199,6 +201,11 @@ document.addEventListener('change', ev => {
   if (el.dataset.r) { if (el.tagName === 'SELECT' || ty === 'check' || ty === 'done') render(); else pendingRender = true; }
 });
 let pendingRender = false;
+function markBooked(root, p) {
+  const o = getPath(root, p); if (!o || typeof o !== 'object' || o.status === 'booked') return;
+  o.status = 'booked';
+  const s = document.querySelector(`select[data-b="${p}.status"]`); if (s) s.value = 'booked';
+}
 function softFlights(t) {                                         // aggiorna riepiloghi e confronti senza toccare i campi
   document.querySelectorAll('[data-soft]').forEach(el => {
     const d = el.dataset, leg = t.flights.legs.find(l => l.id === d.leg); if (!leg) return;
@@ -291,7 +298,7 @@ document.addEventListener('click', async ev => {
     case 'paidEst': {
       const c = t.costs[+D.i], amt = num(c.amt);
       if (amt == null) { toast('Scrivi prima l’importo'); break; }
-      c.paid = +(amt * (c.scope === 'pp' ? t.people : 1) * (num(c.mult) || 1)).toFixed(2); save(); render(); break;
+      c.paid = +(amt * (c.scope === 'pp' ? t.people : 1) * (num(c.mult) || 1)).toFixed(2); c.status = 'booked'; save(); render(); break;
     }
     case 'chooseOpt': {
       const leg = t.flights.legs.find(l => l.id === D.leg), o = leg.opts.find(x => x.id === D.opt), same = leg.chosen === D.opt && (chosenFare(o) || {}).id === D.fare;
@@ -311,13 +318,14 @@ document.addEventListener('click', async ev => {
     case 'togglePaid': {
       const l = totals(t).lines.find(x => x.id === D.id); if (!l) break;
       l.ref.paid = l.isPaid ? '' : +((l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1)).toFixed(2);
+      if (!l.isPaid) l.ref.status = 'booked';
       save(); render(); break;
     }
     case 'rates': await fetchRates(false); if (ITEM) refreshItem(); else if (dlg.open) openSettings(); break;
     case 'lockRates': lockRates(t); save(); render(); toast('Cambio bloccato'); break;
     case 'reroute': t.route = {}; save(); render(); toast('Ricalcolo le strade…'); break;
     case 'dupTrip': { const c = cloneIds(t); c.id = uid(); c.name += ' (copia)'; c.done = null; S.trips.push(c); save(); location.hash = `#/t/${c.id}/edit`; break; }
-    case 'delTrip': if (confirm('Eliminare per sempre il viaggio “' + t.name + '”?')) { S.trips = S.trips.filter(x => x !== t); save(); location.hash = '#/'; } break;
+    case 'delTrip': if (confirm('Eliminare per sempre il viaggio “' + t.name + '”?')) { S.gone = [...(S.gone || []), t.id]; S.trips = S.trips.filter(x => x !== t); save(); location.hash = '#/'; } break;
     case 'saveUrl': {
       const u = document.getElementById('sburl').value.trim();
       if (u.indexOf('https://script.google.com/') !== 0) { toast('L’indirizzo deve iniziare con https://script.google.com/'); break; }
@@ -338,7 +346,7 @@ render();
     if (SB.code && (!S.sync || S.sync.code !== SB.code)) connect(SB.code, true); else pull(true);
   }
   setInterval(() => { if (document.visibilityState === 'visible') pull(true); }, 45000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(true); else if (pushTimer) push(); });
   const old = !S.ratesTs || (Date.now() - new Date(S.ratesTs).getTime()) > 12 * 3600 * 1000;
   const lockPast = () => { let ch = false; S.trips.filter(isPast).forEach(t => { const b = JSON.stringify(t.rateOv); lockRates(t); if (JSON.stringify(t.rateOv) !== b) ch = true; }); if (ch) save(); };
   if (old) fetchRates(true).then(lockPast); else lockPast();

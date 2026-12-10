@@ -9,7 +9,8 @@ Sito statico (HTML, CSS e JavaScript, senza server) per GitHub Pages. Tutto si c
 - **Aggiungi e Modifica dentro ogni scheda**: in ogni scheda (Itinerario, Voli, Treni/bus, Alloggi, Costi, Da prenotare, Valigia, Link) in alto c'è il pulsante "Aggiungi…" e su ogni voce c'è "Modifica". Si apre una finestra (sul telefono a tutto schermo) con tutti i campi: scorri, compili e premi **Fatto**. Le modifiche si salvano mentre scrivi: Fatto chiude e la voce è già nel programma. Se aggiungi qualcosa e poi premi Annulla (o chiudi senza scrivere nulla) la voce nuova sparisce. Dentro la finestra c'è anche "Elimina". Nelle schede Mappa, Altimetria e Km il pulsante "Aggiungi o modifica tappe" fa scegliere il giorno.
 - **Stime**: in una spesa spunta "È una stima" (pasti, souvenir…). Una stima non è "da pagare" e non finisce in Da prenotare finché non la segni pagata. Nella scheda Costi l'interruttore **Con le stime / Senza le stime** cambia i totali, le categorie, il costo a testa e al giorno; nel riepilogo le stime restano sempre una voce a parte ("Costi certi", "Stime"). La scelta vale su quel dispositivo.
 - **Alloggi, cancellazione gratuita**: nell'alloggio c'è "Cancellazione gratuita entro" (data e ora facoltativa). La scadenza compare nella scheda Alloggi e in Da prenotare, in rosa quando mancano 7 giorni o meno.
-- **Impostazioni** (in alto nella pagina del viaggio): nome, date, persone, stato e schede visibili. Non serve più per aggiungere giorni, voli o alloggi.
+- **Impostazioni** (in alto nella pagina del viaggio): solo nome, date, persone, valute, stato, colore e schede visibili. Tutto il resto (giorni, voli, trasporti, alloggi, spese, valigia, link) si modifica solo dalle singole schede.
+- **Pagato, acconto, prenotato**: se scrivi un importo in "Pagato tutto" o in "Acconto versato", la voce diventa automaticamente "Prenotata". Con un acconto il costo resta da pagare per la parte mancante (nei costi vedi "restano X €"); "Pagato tutto" chiude il conto. Nelle spese il tasto "Calcola" scrive il totale da importo, persone e volte.
 - **Da prenotare si compila da solo**: ci finiscono il volo scelto, treni/bus/auto, alloggi e le spese di tipo Attività e Ingressi che non sono segnati come pagati. Per ognuno scegli "Da prenotare" o "Prenotato" e, in Modifica, scrivi "Si apre il" e "Prenota entro" (con l'avviso di scadenza). Quando segni pagato, la riga si chiude. Restano anche le voci scritte a mano.
 - **Pianifica / Modifica (vecchia pagina)**: compili tutto. Dai interruttori "Cosa include il viaggio" mostri o nascondi le schede (Itinerario, Voli, Treni/bus e altro, Alloggi, Costi, Da prenotare, Mappa, Altimetria, Km e tempi, Valigia, Link). Una scheda nascosta non cancella i dati e i suoi costi non contano nei totali.
 - **Fatto: vedi la dashboard**: il viaggio si presenta come dashboard, con le sole schede attive.
@@ -64,6 +65,9 @@ Se il sito dice che lo script è "già legato a un altro codice" (succede se lo 
 Se modifichi `Code.gs`, pubblica una nuova versione (Distribuisci > Gestisci distribuzioni > modifica > Nuova versione). Drive conserva da solo le versioni precedenti di `viaggi.json`.
 
 Il sito è pubblico: chi conosce l'indirizzo può vedere e modificare. La pagina chiede ai motori di ricerca di non indicizzarla. Non inserire dati sensibili (numeri di documenti, carte).
+
+### Se modifichi da più dispositivi
+I salvataggi su Drive vanno uno alla volta: se cambi molte cose di fila, partono tutte, in ordine, e nessuna modifica si perde. Se due dispositivi cambiano nello stesso momento, le versioni vengono unite viaggio per viaggio (per ogni viaggio vince la modifica più recente) e un viaggio che hai eliminato non ricompare.
 
 ## Come app sul telefono (iPhone)
 

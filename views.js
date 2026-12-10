@@ -189,7 +189,7 @@ function transportView(t) {
       <p class="small">${esc(TRANSPORT_TYPES[x.type] || '')}${x.operator ? ' · ' + esc(x.operator) : ''}</p>
       <p>${dt ? fmtDate(dt) : 'Data da decidere'}${x.dep ? ', ' + esc(x.dep) + (x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
       ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}</span></p>` : ''}
-      <p>${statusChip(effStatus(x))}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
+      <p>${statusChip(effStatus(x))}${num(x.acc) > 0 && num(x.paid) == null ? ` <span class="small">acconto ${money(x.cur, num(x.acc))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
 const statusChip = s => `<span class="chip ${s === 'todo' || !s ? 'todo' : 'ok'}">${esc(BOOK_STATUS[s] || BOOK_STATUS.todo)}</span>`;
@@ -203,7 +203,7 @@ function staysView(t) {
       <p class="small">${esc(x.city || '')}${x.address ? ' · ' + esc(x.address) : ''}</p>
       <p>${a ? fmtDateShort(a) : '?'} → ${b ? fmtDateShort(b) : '?'}${n ? ` · <b>${n}</b> ${n === 1 ? 'notte' : 'notti'}` : ''}</p>
       ${tot != null ? `<p><b>${money(x.cur, tot)}</b> <span class="small">${x.mode === 'night' ? '(' + money(x.cur, pr) + ' a notte)' : ''}</span></p>` : ''}
-      ${cancelChip(x) ? `<p>${cancelChip(x)}</p>` : ''}<p>${statusChip(effStatus(x))}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('stay', 'stays.' + i)}</p></div></div>`;
+      ${cancelChip(x) ? `<p>${cancelChip(x)}</p>` : ''}<p>${statusChip(effStatus(x))}${num(x.acc) > 0 && num(x.paid) == null ? ` <span class="small">acconto ${money(x.cur, num(x.acc))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('stay', 'stays.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
 
@@ -231,7 +231,7 @@ function costsView(t, T) {
     <tr><td>A testa (${t.people})</td><td>${eur(T.perPerson)}</td></tr>${T.perDay ? `<tr><td>Al giorno</td><td>${eur(T.perDay)}</td></tr>` : ''}</table></div></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Voce</th><th class="r">Importo</th><th class="r">Totale €</th><th></th></tr></thead><tbody>
   ${Object.keys(groups).sort().map(c => `<tr class="sum"><td colspan="2">${esc(c)}</td><td class="r">${eur(sum(groups[c], l => l.off ? 0 : l.eur))}</td><td></td></tr>` + groups[c].map(l => `<tr class="${l.isPaid ? 'paid' : ''}${l.off ? ' dim' : ''}"><td>${esc(l.desc)}${l.day ? ` <span class="small">(giorno ${t.days.findIndex(d => d.id === l.day) + 1})</span>` : ''}</td>
-    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button> ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
+    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : l.accEur ? `<span class="chip todo">restano ${eur(l.eur - l.accEur)}</span> <span class="small">acconto ${eur(l.accEur)}</span>` : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button> ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
   </tbody></table></div>`;
 }
 
@@ -248,7 +248,7 @@ function bookView(t) {
     <td>${r.opens ? `<div class="small">apre il ${fmtDateShort(parseISO(r.opens))}</div>` : ''}${r.cancel ? `<div>${r.cancel}</div>` : ''}${deadlineChip(r) || (r.deadline ? `<span class="small">entro ${fmtDateShort(parseISO(r.deadline))}</span>` : '')}</td>
     <td>${!r.manual && r.isPaid ? '<span class="chip ok">pagato</span>' : `<select data-b="${r.path}.status" data-t="str" data-r="1">${opts(r).map(([v, l]) => `<option value="${v}"${r.status === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}
       ${!r.manual && r.lineId && totals(t).lines.some(l => l.id === r.lineId) ? `<button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(r.lineId)}">${r.isPaid ? 'annulla' : 'segna pagato'}</button>` : ''}</td>
-    <td class="small">${r.ref ? 'codice ' + esc(r.ref) : ''}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">sito</a>` : ''}</td>
+    <td class="small">${r.acc ? `<div>acconto ${money(r.cur, r.acc)}</div>` : ''}${r.ref ? 'codice ' + esc(r.ref) : ''}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">sito</a>` : ''}</td>
     <td>${editB(r.kind, r.path)}</td></tr>`).join('')}
   </tbody></table></div>`;
 }

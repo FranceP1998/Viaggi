@@ -17,6 +17,8 @@ function F(label, path, val, o = {}) {
   if (type === 'check') return `<label class="chk ${o.cls || ''}">${inner}<span>${esc(label)}</span></label>`;
   return `<label class="f ${o.cls || ''}"><span>${esc(label)}</span>${inner}</label>`;
 }
+/* pagamenti: acconto (versato in parte) e pagato tutto. Scrivere un importo segna anche la voce come prenotata. */
+const payFields = (p, x) => F('Acconto versato (totale)', p + '.acc', x.acc, { num: true, cls: 'sm' }) + F('Pagato tutto (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' });
 const optsOf = obj => Object.entries(obj);
 const curOpts = t => t.curs.map(c => [c, c]);
 const dayOpts = t => [['', '–']].concat(t.days.map((d, i) => [d.id, 'Giorno ' + (i + 1) + (d.title ? ': ' + d.title.slice(0, 24) : '')]));
@@ -55,21 +57,13 @@ function editView(t) {
   const regions = [...new Set(t.days.map(d => (d.region || '').trim()).filter(Boolean))];
   let h = `<datalist id="regions">${regions.map(r => `<option value="${esc(r)}">`).join('')}</datalist>
   <div class="edhead">
-    <div><p class="eyebrow">${icon('edit', 15)} Pianifica</p><h1 class="disp">${esc(t.name)}</h1></div>
-    <div class="inl"><button type="button" class="btn" data-a="view">${icon('check', 16)} Fatto: vedi la dashboard</button></div>
+    <div><p class="eyebrow">${icon('gear', 15)} Impostazioni</p><h1 class="disp">${esc(t.name)}</h1></div>
+    <div class="inl"><button type="button" class="btn" data-a="view">${icon('check', 16)} Fatto: torna al viaggio</button></div>
   </div>
-  <p class="lead">Compila quello che ti serve: tutto si salva da solo. Dai interruttori in “Cosa include il viaggio” puoi mostrare o nascondere le schede (per esempio i voli, se il viaggio non li prevede).</p>`;
+  <p class="lead">Qui ci sono solo le informazioni generali e le schede da mostrare. Tutto si salva da solo. Giorni, voli, trasporti, alloggi, spese e il resto si aggiungono e si modificano dalle singole schede, coi pulsanti “Aggiungi” e “Modifica”.</p>`;
   h += sec(t, 'general', 'Generale', 'flag', generalEd(t));
   h += sec(t, 'modules', 'Cosa include il viaggio', 'gear', modulesEd(t));
-  if (M.itin) h += sec(t, 'itin', 'Itinerario', 'cal', itinEd(t), t.days.length ? t.days.length + ' giorni' : '');
-  if (M.flights) h += sec(t, 'flights', 'Voli', 'plane', flightsEd(t));
-  if (M.transport) h += sec(t, 'transport', 'Treni, bus e altro', 'train', listEd(t, 'transport', 'transport', transportRow, 'Aggiungi un trasporto'));
-  if (M.stays) h += sec(t, 'stays', 'Alloggi', 'bed', listEd(t, 'stays', 'stay', stayRow, 'Aggiungi un alloggio'));
-  if (M.costs) h += sec(t, 'costs', 'Costi', 'wallet', costsEd(t));
-  if (M.book) h += sec(t, 'book', 'Da prenotare', 'ticket', listEd(t, 'book', 'book', bookRow, 'Aggiungi una voce'));
-  if (M.packing) h += sec(t, 'packing', 'Valigia', 'bag', listEd(t, 'packing', 'pack', packRow, 'Aggiungi un oggetto'));
-  if (M.links) h += sec(t, 'links', 'Link e documenti', 'link', listEd(t, 'links', 'link', linkRow, 'Aggiungi un link'));
-  h += `<div class="edfoot"><button type="button" class="btn" data-a="view">${icon('check', 16)} Fatto: vedi la dashboard</button></div>`;
+  h += `<div class="edfoot"><button type="button" class="btn" data-a="view">${icon('check', 16)} Fatto: torna al viaggio</button></div>`;
   return h;
 }
 
@@ -184,12 +178,12 @@ const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'selec
   + F('Data', p + '.date', x.date, { type: 'date' }) + F('Partenza', p + '.dep', x.dep, { type: 'time', cls: 'sm' }) + F('Arrivo', p + '.arr', x.arr, { type: 'time', cls: 'sm' })
   + F('Compagnia / linea', p + '.operator', x.operator) + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), cls: 'sm' })
   + F('Il prezzo è', p + '.scope', x.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']] }) + bookFields(p, x)
-  + F('Pagato (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' }) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
+  + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
 const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es. Hotel Casa Andina' }) + F('Città', p + '.city', x.city) + F('Check-in', p + '.in', x.in, { type: 'date', r: true }) + F('Check-out', p + '.out', x.out, { type: 'date', r: true })
   + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), cls: 'sm' })
   + F('Importo riferito a', p + '.scope', x.scope, { type: 'select', opts: [['sh', 'tutti insieme'], ['pp', 'ogni persona']] }) + bookFields(p, x)
   + F('Cancellazione gratuita entro', p + '.cancelBy', x.cancelBy, { type: 'date' }) + F('Ora limite (facoltativa)', p + '.cancelTime', x.cancelTime, { type: 'time', cls: 'sm' })
-  + F('Pagato (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' }) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
+  + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
   + `<div class="f"><span>Posizione sulla mappa</span><div class="inl tight"><button type="button" class="btn sm" data-a="geo" data-p="${p}">${icon('search', 15)} Cerca</button><span class="small">${hasLL(x) ? 'trovata' : 'non impostata'}</span></div></div>` + F('Latitudine', p + '.lat', x.lat, { num: true, cls: 'sm' }) + F('Longitudine', p + '.lng', x.lng, { num: true, cls: 'sm' }) + F('Quota (m)', p + '.alt', x.alt, { num: true, cls: 'sm' }) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' })
   + (stayNights(x) ? `<p class="small w-all">${stayNights(x)} notti</p>` : '');
 const packRow = (t, x, p) => F('Fatto', p + '.done', x.done, { type: 'check' }) + F('Oggetto', p + '.text', x.text, { cls: 'w2' }) + F('Gruppo', p + '.group', x.group, { ph: 'es. Documenti, Abbigliamento' });
@@ -202,7 +196,8 @@ function costForm(t, c, i) {
     ${F('È', `costs.${i}.scope`, c.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']], r: true })}${F('Volte', `costs.${i}.mult`, c.mult, { num: true, cls: 'sm', r: true })}
     ${F('Giorno', `costs.${i}.day`, c.day, { type: 'select', opts: dayOpts(t) })}
     ${F('È una stima (non è ancora da pagare)', `costs.${i}.est`, c.est, { type: 'check', cls: 'w-all', r: true })}
-    <div class="f"><span>Pagato (totale)</span><div class="inl tight"><input type="text" inputmode="decimal" data-b="costs.${i}.paid" data-t="num" data-r="1" value="${esc(c.paid)}" style="width:90px">${btn('= stima', 'paidEst', `data-i="${i}"`, 'ghost')}</div></div>
+    ${F('Acconto versato (totale)', `costs.${i}.acc`, c.acc, { num: true, cls: 'sm' })}
+    <div class="f"><span>Pagato tutto (totale)</span><div class="inl tight"><input type="text" inputmode="decimal" data-b="costs.${i}.paid" data-t="num" data-r="1" value="${esc(c.paid)}" style="width:90px">${btn('Calcola', 'paidEst', `data-i="${i}"`, 'ghost')}</div></div>
     ${BOOK_CATS.includes(c.cat) ? bookFields(`costs.${i}`, c) + F('Codice prenotazione', `costs.${i}.ref`, c.ref) : ''}`;
 }
 function costsEd(t) {
@@ -293,7 +288,7 @@ function optForm(t, leg, o, p) {
     <h4 class="sub">Tariffe di questa offerta</h4>
     ${(o.fares || []).map((f, k) => fareEd(t, leg, o, f, `${p}.fares.${k}`, k, o.fares.length)).join('')}
     <div class="inl">${addBtn('Aggiungi tariffa', p + '.fares', 'fare')}</div>
-    <div class="grid" style="margin-top:10px">${bookFields(p, o)}${F('Pagato (totale)', p + '.paid', o.paid, { num: true, cls: 'sm' })}${F('Codice prenotazione', p + '.ref', o.ref)}${F('Link', p + '.link', o.link, { type: 'url' })}${F('Note', p + '.notes', o.notes, { cls: 'w2' })}</div>
+    <div class="grid" style="margin-top:10px">${bookFields(p, o)}${payFields(p, o)}${F('Codice prenotazione', p + '.ref', o.ref)}${F('Link', p + '.link', o.link, { type: 'url' })}${F('Note', p + '.notes', o.notes, { cls: 'w2' })}</div>
   </div>`;
 }
 function optEd(t, leg, o, p, j, n) {

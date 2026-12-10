@@ -12,16 +12,16 @@ const dayIdOf = (t, iso) => { const i = dayIdxOf(t, iso); return i >= 0 ? t.days
 function linesOf(t) {
   const L = [], M = t.modules;
   const push = l => { if (l.amt != null || l.paid != null) L.push(l); };
-  if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: num(c.mult) || 1, paid: num(c.paid), day: c.day, ref: c }));
+  if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: num(c.mult) || 1, paid: num(c.paid), acc: num(c.acc), day: c.day, ref: c }));
   if (M.flights) t.flights.legs.forEach(leg => {
     const o = leg.opts.find(x => x.id === leg.chosen), f = o && chosenFare(o); if (!f) return;
     const c = fareCost(t, leg, o, f);
-    push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, paid: num(o.paid), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
+    push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, paid: num(o.paid), acc: num(o.acc), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
-  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), day: dayIdOf(t, x.date), ref: x }));
+  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), acc: num(x.acc), day: dayIdOf(t, x.date), ref: x }));
   if (M.stays) t.stays.forEach(x => {
     const n = stayNights(x), p = num(x.price);
-    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, paid: num(x.paid), day: dayIdOf(t, x.in), ref: x });
+    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, paid: num(x.paid), acc: num(x.acc), day: dayIdOf(t, x.in), ref: x });
   });
   return L;
 }
@@ -33,11 +33,11 @@ const showEst = t => !(UI.noEst && UI.noEst[t.id]);
 function totals(t) {
   const sh = showEst(t);
   const lines = linesOf(t).map(l => {
-    const isPaid = l.paid != null, isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid;
-    return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, isEst, off: isEst && !sh };
+    const isPaid = l.paid != null, accEur = !isPaid && l.acc > 0 ? toEur(t, l.cur, l.acc) : 0, isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid && !accEur;
+    return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, accEur, isEst, off: isEst && !sh };
   });
   const vis = lines.filter(l => !l.off);
-  const total = sum(vis, l => l.eur), paid = sum(lines.filter(l => l.isPaid), l => l.eur);
+  const total = sum(vis, l => l.eur), paid = sum(lines.filter(l => l.isPaid), l => l.eur) + sum(lines, l => l.accEur);
   const estTot = sum(lines.filter(l => l.isEst), l => l.eur), firm = sum(lines.filter(l => !l.isEst), l => l.eur);
   const byCat = {}, byDay = {};
   vis.forEach(l => { byCat[l.cat] = (byCat[l.cat] || 0) + l.eur; if (l.day) byDay[l.day] = (byDay[l.day] || 0) + l.eur; });
@@ -57,11 +57,11 @@ function cancelChip(x) {
 }
 
 /* ---------- da prenotare ---------- */
-const effStatus = o => num(o.paid) != null ? 'paid' : (o.status === 'booked' || o.status === 'paid' ? 'booked' : 'todo');
+const effStatus = o => num(o.paid) != null ? 'paid' : (num(o.acc) > 0 || o.status === 'booked' || o.status === 'paid' ? 'booked' : 'todo');
 /* righe di "Da prenotare": voci scritte a mano + voli scelti, trasporti, alloggi, attività e ingressi inseriti negli altri moduli */
 function bookRows(t) {
   const M = t.modules, R = [];
-  const base = (o, extra) => Object.assign({ opens: o.opens || '', deadline: o.deadline || '', ref: o.ref || '', notes: '' }, extra);
+  const base = (o, extra) => Object.assign({ acc: num(o.acc) > 0 && num(o.paid) == null ? num(o.acc) : null, cur: o.cur || 'EUR', opens: o.opens || '', deadline: o.deadline || '', ref: o.ref || '', notes: '' }, extra);
   const eff = effStatus;
   const dr = (a, b) => { const x = parseISO(a), y = parseISO(b); return x ? fmtDateShort(x) + (y ? ' → ' + fmtDateShort(y) : '') : ''; };
   if (M.book) t.book.forEach((b, i) => R.push(base(b, { key: 'b' + b.id, src: 'book', kind: 'book', path: `book.${i}`, what: b.what || '–', sub: '', notes: b.notes || '', url: b.url || '', status: b.status || 'todo', manual: true })));
