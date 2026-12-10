@@ -281,12 +281,37 @@ function autoItems(t) {
     const s = parseT(x.retDep); let e = parseT(x.retArr); if (e != null && s != null && e < s) e += 1440;
     L.push({ di: i, start: s, end: e, k: 'move', src: 'Trasporti', text: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ' (ritorno): ' + (x.to || '?') + ' → ' + (x.from || '?') + (x.operator ? ' · ' + x.operator : ''), pos: 'end' });
   });
-  if (M.stays) t.stays.forEach(x => {
+  const bfDay = []; // alloggio con colazione inclusa per ogni giorno (dalla prima mattina al check-out)
+  if (M.stays) t.stays.forEach((x, si) => {
     const a = dayIdxOf(t, x.in); if (a < 0) return;
     const o = parseISO(x.out), b = o ? daysBetween(startDate(t), o) : a + 1, nm = (x.name || 'Alloggio') + (x.city ? ', ' + x.city : '');
-    L.push({ di: a, start: null, k: 'sleep', src: 'Alloggi', text: 'Check-in e notte: ' + nm, pos: 'end' });
+    L.push({ di: a, start: parseT(x.inTime), k: 'sleep', src: 'Alloggi', text: 'Check-in e notte: ' + nm, pos: 'end', edit: `stays.${si}.inTime` });
     for (let d = a + 1; d < b && d < t.days.length; d++) L.push({ di: d, start: null, k: 'sleep', src: 'Alloggi', text: 'Notte: ' + nm, pos: 'end' });
-    if (b > a && b < t.days.length) L.push({ di: b, start: null, k: 'sleep', src: 'Alloggi', text: 'Check-out: ' + nm, pos: 'start' });
+    if (b > a && b < t.days.length) L.push({ di: b, start: parseT(x.outTime), k: 'sleep', src: 'Alloggi', text: 'Check-out: ' + nm, pos: 'start', edit: `stays.${si}.outTime` });
+    if (x.breakfast) for (let d = a + 1; d <= b && d < t.days.length; d++) {
+      bfDay[d] = x;
+      const manual = t.days[d].items.some(i => i.k === 'food' && /colazion/i.test(i.x || ''));
+      if (!manual) L.push({ di: d, start: parseT(x.breakfastTime), k: 'food', src: 'Alloggi', text: 'Colazione in hotel (inclusa)', pos: 'start', edit: `stays.${si}.breakfastTime` });
+    }
+  });
+  t.days.forEach((d, di) => {                                          // sveglia: scritta da te, oppure calcolata
+    if (d.noWake) return;
+    const dp = d._p || 'days.' + di, tms = dayTimes(d.items);
+    let w = parseT(d.wake), text = 'Sveglia';
+    if (w == null) {
+      let bt = null;
+      d.items.forEach((i, j) => { if (bt == null && i.k === 'food' && /colazion/i.test(i.x || '') && tms[j].start != null) bt = tms[j].start; });
+      if (bt == null) { const hb = L.find(l => l.di === di && /^Colazione in hotel/.test(l.text) && l.start != null); if (hb) bt = hb.start; }
+      if (bt != null) { const h = !!bfDay[di]; w = bt - (h ? WAKE_HOTEL : WAKE_OUT); text = h ? `Sveglia (${WAKE_HOTEL} min prima della colazione in hotel)` : `Sveglia (${WAKE_OUT} min prima della colazione fuori)`; }
+      else {
+        let first = null; const cand = [];
+        d.items.forEach((i, j) => { if (tms[j].start != null && i.k !== 'tip') cand.push(tms[j].start); });
+        L.forEach(l => { if (l.di === di && l.start != null && !/^Check-in/.test(l.text)) cand.push(l.start); });
+        if (cand.length) first = Math.min(...cand);
+        if (first != null) { w = first - WAKE_OUT; text = `Sveglia (${WAKE_OUT} min prima della prima cosa del giorno)`; }
+      }
+    }
+    if (w != null && w >= 0) L.push({ di, start: w, k: 'wake', src: 'Sveglia', text, pos: 'start', edit: dp + '.wake' });
   });
   return L;
 }

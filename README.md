@@ -94,6 +94,12 @@ Nei Trasporti scegli "Auto a noleggio": non ha "Da A" ma **data e ora di ritiro*
 
 Se riconsegni in un posto diverso spunta **Riconsegna in un altro luogo** e scrivi dove. Scrivi il **consumo medio** (litri ogni 100 km), il **prezzo del carburante al litro** e la sua **valuta** (può essere diversa da quella del noleggio, per esempio dirham in Marocco). Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km scritti a mano nella tappa) tra ritiro e riconsegna e mette nei costi una voce **Carburante stimato**, tra le stime. "Km extra" sono i km in più rispetto alle tappe (giri locali, gite non inserite): si sommano per stimare il carburante.
 
+## Alloggi: orari, colazione e sveglia
+
+Nell'alloggio puoi scrivere l'**ora del check-in** e del **check-out** e spuntare **Colazione inclusa** (con l'orario della colazione in hotel). Compaiono nel programma dei giorni giusti. Nella scheda di un giorno, nel riquadro azzurro delle voci automatiche, gli orari con l'orologio si cambiano direttamente da lì e si aggiornano anche nell'alloggio (è lo stesso dato).
+
+**Sveglia**: ogni giorno con orari ha una sveglia calcolata: 30 minuti prima della colazione in hotel, 45 minuti prima se la colazione è fuori (sveglia, 30 minuti dopo il check-out, 15 dopo la colazione), oppure 45 minuti prima della prima cosa del giorno se non c'è colazione. La colazione può essere quella inclusa dell'hotel o una voce "Pasto" che si chiama "Colazione". Nella scheda del giorno puoi scrivere tu l'ora della sveglia, o spuntare "Niente sveglia". I minuti sono `WAKE_HOTEL` e `WAKE_OUT` in `core.js`.
+
 ## Cancellazione gratuita
 
 Per alloggi, trasporti, offerte di volo, spese da prenotare e voci di "Da prenotare" c'è la spunta **Cancellazione gratuita**. Non è spuntata di default; se la spunti compaiono "gratis fino al" e l'ora, e la scadenza si vede nella scheda e in "Da prenotare".

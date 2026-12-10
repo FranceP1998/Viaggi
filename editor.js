@@ -56,7 +56,7 @@ const NEW = {
   fare: name => ({ id: uid(), name: name || '', price: '', incCabin: false, incHold: false, incSeat: false, addCabin: '', addHold: '', addSeat: '', incl: '' }),
   via: () => ({ id: uid(), code: '', arr: '', dep: '' }),
   transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', diffDrop: false, rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', fuelL: '', fuelPrice: '', fuelCur: '', fuelExtra: '', freeCancel: false, cancelBy: '', cancelTime: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
-  stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', freeCancel: false, cancelBy: '', cancelTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
+  stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', freeCancel: false, cancelBy: '', cancelTime: '', inTime: '', outTime: '', breakfast: false, breakfastTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
   link: () => ({ id: uid(), label: '', url: '', note: '' })
 };
@@ -133,6 +133,7 @@ function dayForm(t, d, i) {
     ${F('Descrizione', p + '.desc', d.desc, { type: 'textarea', rows: 4, ph: 'Racconta la giornata. Una riga vuota separa i paragrafi.' })}
     ${(t.extras || []).length ? `<div class="grid">${F('Il giorno compare solo se è scelto', p + '.showWith', d.showWith || '', { type: 'select', opts: xOpts(t), r: true })}${F('Il giorno sparisce se è scelto', p + '.hideWith', d.hideWith || '', { type: 'select', opts: xOpts(t), r: true })}</div>` : ''}
     ${(() => { const E = eff(t), ei = E === t ? +p.split('.').pop() : E.days.findIndex(x => x._p === p); return ei < 0 ? '' : autoBox(E, ei); })()}
+    <div class="grid">${F('Sveglia (se vuota la calcolo io)', p + '.wake', d.wake || '', { type: 'time', cls: 'sm', r: true })}${F('Niente sveglia questo giorno', p + '.noWake', !!d.noWake, { type: 'check', r: true })}</div>
     <h4 class="sub">Scaletta</h4>
     ${(() => { const tms = dayTimes(d.items); return d.items.map((x, j) => itemEd(p, x, j, d.items.length, i, tms[j])).join(''); })()}
     <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}</div>
@@ -145,7 +146,8 @@ function autoBox(t, di) {
   const a = autoItems(t).filter(x => x.di === di);
   ((t.days[di] || {}).items || []).forEach(i => { if (i._x) a.push({ start: parseT(i.t), end: null, text: i.x, src: 'extra: ' + i._x }); });   // voci portate dagli extra scelti
   if (!a.length) return '';
-  return `<div class="autobox"><b>Inserito in automatico dagli altri moduli</b><ul>${a.map(x => `<li>${x.start != null ? fmtClock(x.start) + (x.end != null ? ' – ' + fmtClock(x.end) : '') + ' · ' : ''}${esc(x.text)} <span class="small">(${x.src})</span></li>`).join('')}</ul></div>`;
+  a.sort((u, v) => (u.start == null ? (u.pos === 'start' ? -1 : 1e4) : u.start) - (v.start == null ? (v.pos === 'start' ? -1 : 1e4) : v.start));
+  return `<div class="autobox"><b>Inserito in automatico dagli altri moduli</b> <span class="small">(gli orari con l’orologio si cambiano qui)</span><ul>${a.map(x => `<li>${x.edit ? `<input type="time" class="tinline" data-b="${x.edit}" data-t="str" data-r="1" value="${x.start != null ? fmtClock(x.start) : ''}">` + ' · ' : x.start != null ? fmtClock(x.start) + (x.end != null ? ' – ' + fmtClock(x.end) : '') + ' · ' : ''}${esc(x.text)} <span class="small">(${x.src})</span></li>`).join('')}</ul></div>`;
 }
 function itemEd(p, x, j, n, di, tm) {
   const fl = x.k === 'flight', q = `${p}.items.${j}`;
@@ -220,6 +222,9 @@ const transportRow = (t, x, p) => x.type === 'car' ? carRow(t, x, p) : F('Mezzo'
   + F('Il prezzo è', p + '.scope', x.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']] }) + bookFields(p, x)
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
 const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es. Hotel Casa Andina' }) + F('Città', p + '.city', x.city) + F('Check-in', p + '.in', x.in, { type: 'date', r: true }) + F('Check-out', p + '.out', x.out, { type: 'date', r: true })
+  + F('Ora del check-in', p + '.inTime', x.inTime, { type: 'time', cls: 'sm' }) + F('Ora del check-out', p + '.outTime', x.outTime, { type: 'time', cls: 'sm' })
+  + F('Colazione inclusa', p + '.breakfast', !!x.breakfast, { type: 'check', cls: 'w-all', r: true })
+  + (x.breakfast ? F('Colazione in hotel alle', p + '.breakfastTime', x.breakfastTime, { type: 'time', cls: 'sm' }) + '<p class="small w-all">Con la colazione in hotel di solito il check-out è più tardi. Gli orari compaiono nel programma e si possono cambiare anche da lì.</p>' : '')
   + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm', r: true })
   + F('Importo riferito a', p + '.scope', x.scope, { type: 'select', opts: [['sh', 'tutti insieme'], ['pp', 'ogni persona']] }) + bookFields(p, x)
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
