@@ -132,7 +132,7 @@ function dayForm(t, d, i) {
     </div>
     ${F('Descrizione', p + '.desc', d.desc, { type: 'textarea', rows: 4, ph: 'Racconta la giornata. Una riga vuota separa i paragrafi.' })}
     ${(t.extras || []).length ? `<div class="grid">${F('Il giorno compare solo se è scelto', p + '.showWith', d.showWith || '', { type: 'select', opts: xOpts(t), r: true })}${F('Il giorno sparisce se è scelto', p + '.hideWith', d.hideWith || '', { type: 'select', opts: xOpts(t), r: true })}</div>` : ''}
-    ${(() => { const E = eff(t), ei = E.days.findIndex(x => x._p === p); return ei < 0 ? '' : autoBox(E, ei); })()}
+    ${(() => { const E = eff(t), ei = E === t ? +p.split('.').pop() : E.days.findIndex(x => x._p === p); return ei < 0 ? '' : autoBox(E, ei); })()}
     <h4 class="sub">Scaletta</h4>
     ${(() => { const tms = dayTimes(d.items); return d.items.map((x, j) => itemEd(p, x, j, d.items.length, i, tms[j])).join(''); })()}
     <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}</div>
@@ -143,6 +143,7 @@ function dayForm(t, d, i) {
 
 function autoBox(t, di) {
   const a = autoItems(t).filter(x => x.di === di);
+  ((t.days[di] || {}).items || []).forEach(i => { if (i._x) a.push({ start: parseT(i.t), end: null, text: i.x, src: 'extra: ' + i._x }); });   // voci portate dagli extra scelti
   if (!a.length) return '';
   return `<div class="autobox"><b>Inserito in automatico dagli altri moduli</b><ul>${a.map(x => `<li>${x.start != null ? fmtClock(x.start) + (x.end != null ? ' – ' + fmtClock(x.end) : '') + ' · ' : ''}${esc(x.text)} <span class="small">(${x.src})</span></li>`).join('')}</ul></div>`;
 }
