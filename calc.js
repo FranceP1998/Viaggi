@@ -10,31 +10,51 @@ const stayNights = s => { const a = parseISO(s.in), b = parseISO(s.out); return 
 /* ---------- righe di costo (manuali + automatiche dagli altri moduli) ---------- */
 const dayIdOf = (t, iso) => { const i = dayIdxOf(t, iso); return i >= 0 ? t.days[i].id : ''; };
 function linesOf(t) {
+  t = eff(t);
   const L = [], M = t.modules;
   const push = l => { if (l.amt != null || l.paid != null) L.push(l); };
-  if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: num(c.mult) || 1, paid: num(c.paid), acc: num(c.acc), day: c.day, ref: c }));
+  if (M.costs) t.costs.forEach(c => push({ id: c.id, src: 'costs', cat: c.cat || 'Altro', desc: c.desc || 'Voce senza nome', amt: num(c.amt), cur: c.cur || 'EUR', scope: c.scope || 'pp', mult: c.perDay ? Math.max(1, nDays(t)) : (num(c.mult) || 1), ...payOf(c), day: c.day, ref: c }));
   if (M.flights) t.flights.legs.forEach(leg => {
     const o = leg.opts.find(x => x.id === leg.chosen), f = o && chosenFare(o); if (!f) return;
     const c = fareCost(t, leg, o, f);
-    push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, paid: num(o.paid), acc: num(o.acc), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
+    push({ id: 'f' + o.id, src: 'flights', cat: 'Voli', desc: flightDesc(t, leg, o, f), amt: c.tot, cur: o.cur || 'EUR', scope: 'sh', mult: 1, ...payOf(o), day: dayIdOf(t, (o.dep || '').slice(0, 10) || leg.date), ref: o });
   });
-  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, paid: num(x.paid), acc: num(x.acc), day: dayIdOf(t, x.date), ref: x }));
+  if (M.transport) t.transport.forEach(x => push({ id: 't' + x.id, src: 'transport', cat: 'Trasporti', desc: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), amt: num(x.price), cur: x.cur || 'EUR', scope: x.scope || 'pp', mult: 1, ...payOf(x), day: dayIdOf(t, x.date), ref: x }));
   if (M.stays) t.stays.forEach(x => {
     const n = stayNights(x), p = num(x.price);
-    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, paid: num(x.paid), acc: num(x.acc), day: dayIdOf(t, x.in), ref: x });
+    push({ id: 's' + x.id, src: 'stays', cat: 'Alloggi', desc: 'Alloggio: ' + (x.name || x.city || 'senza nome'), amt: p == null ? null : (x.mode === 'night' ? p * Math.max(n, 1) : p), cur: x.cur || 'EUR', scope: x.scope || 'sh', mult: 1, ...payOf(x), day: dayIdOf(t, x.in), ref: x });
   });
   return L;
 }
 const lineEst = (t, l) => toEur(t, l.cur, l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1);
-const lineEur = (t, l) => l.paid != null ? toEur(t, l.cur, l.paid) : lineEst(t, l);
+/* Acconto e saldo: se hai pagato in valuta straniera puoi scrivere quanti euro ti hanno addebitato davvero (il cambio di quel giorno).
+   Altrimenti il sito converte col cambio impostato. Totale in euro = acconto in euro + saldo in euro. */
+/* pagamenti di una voce: si può scrivere l'importo in valuta, gli euro addebitati davvero, o entrambi */
+const payOf = x => ({ paid: num(x.paid) != null ? num(x.paid) : (num(x.paidEur) != null ? 0 : null), acc: num(x.acc), accEur: num(x.accEur), paidEur: num(x.paidEur) });
+const isPaidObj = x => num(x.paid) != null || num(x.paidEur) != null;
+const hasAcc = x => num(x.acc) > 0 || num(x.accEur) > 0;
+function accText(x) {                                               // "acconto 100 USD (92 €)" per le schede
+  if (isPaidObj(x) || !hasAcc(x)) return '';
+  const cur = x.cur || 'EUR', a = num(x.acc) > 0 ? money(cur, num(x.acc)) : '', e = num(x.accEur) > 0 && cur !== 'EUR' ? eur(num(x.accEur)) : '';
+  return 'acconto ' + [a, e && (a ? '(' + e + ')' : e)].filter(Boolean).join(' ');
+}
+const isPaidReal = l => l.cur !== 'EUR' && (l.paidEur != null || l.accEur != null);
+const accOf = l => l.acc > 0 ? l.acc : 0;
+const accEurOf = (t, l) => l.accEur > 0 ? l.accEur : accOf(l) ? toEur(t, l.cur, accOf(l)) : 0;
+const lineEur = (t, l) => {
+  if (l.paid == null) return lineEst(t, l);
+  const rest = l.paidEur != null ? l.paidEur : toEur(t, l.cur, Math.max(l.paid - accOf(l), 0));
+  return accEurOf(t, l) + rest;
+};
 /* stime: una spesa segnata "È una stima" non è da pagare finché non la segni pagata.
    Si possono vedere i totali con o senza stime (scelta salvata su questo dispositivo). */
 const showEst = t => !(UI.noEst && UI.noEst[t.id]);
 function totals(t) {
+  t = eff(t);
   const sh = showEst(t);
   const lines = linesOf(t).map(l => {
-    const isPaid = l.paid != null, accEur = !isPaid && l.acc > 0 ? toEur(t, l.cur, l.acc) : 0, isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid && !accEur;
-    return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, accEur, isEst, off: isEst && !sh };
+    const isPaid = l.paid != null, accEur = !isPaid ? accEurOf(t, l) : 0, real = isPaidReal(l), isEst = !!(l.src === 'costs' && l.ref.est) && !isPaid && !accEur;
+    return { ...l, est: lineEst(t, l), eur: lineEur(t, l), isPaid, accEur, real, isEst, off: isEst && !sh };
   });
   const vis = lines.filter(l => !l.off);
   const total = sum(vis, l => l.eur), paid = sum(lines.filter(l => l.isPaid), l => l.eur) + sum(lines, l => l.accEur);
@@ -56,22 +76,41 @@ function cancelChip(x) {
   return `<span class="chip ${k <= 7 ? 'soon' : 'todo'}">cancella gratis entro ${when}</span>`;
 }
 
+/* percorso di una spesa nel viaggio vero: tra le spese, oppure dentro un effetto di un extra */
+function costPath(real, c) {
+  const i = real.costs.indexOf(c); if (i >= 0) return 'costs.' + i;
+  for (let a = 0; a < (real.extras || []).length; a++) for (let b = 0; b < real.extras[a].fx.length; b++) {
+    const j = real.extras[a].fx[b].costs.indexOf(c); if (j >= 0) return `extras.${a}.fx.${b}.costs.${j}`;
+  }
+  return '';
+}
+/* quanto cambia scegliendo (o togliendo) un extra: euro a testa e giorni */
+function extraImpact(real, e) {
+  const was = real.extras.map(x => x.on), on = !e.on;
+  const cost = E => (E.modules.costs || E.modules.flights || E.modules.transport || E.modules.stays) ? totals(E).perPerson : 0;
+  const E0 = buildEff(real), c0 = cost(E0), n0 = nDays(E0);
+  e.on = on; if (on && e.group) real.extras.forEach(x => { if (x !== e && x.group === e.group) x.on = false; });
+  const E1 = buildEff(real), c1 = cost(E1), n1 = nDays(E1);
+  real.extras.forEach((x, i) => { x.on = was[i]; });
+  return { on, eur: c1 - c0, days: n1 - n0 };
+}
 /* ---------- da prenotare ---------- */
-const effStatus = o => num(o.paid) != null ? 'paid' : (num(o.acc) > 0 || o.status === 'booked' || o.status === 'paid' ? 'booked' : 'todo');
+const effStatus = o => isPaidObj(o) ? 'paid' : (hasAcc(o) || o.status === 'booked' || o.status === 'paid' ? 'booked' : 'todo');
 /* righe di "Da prenotare": voci scritte a mano + voli scelti, trasporti, alloggi, attività e ingressi inseriti negli altri moduli */
 function bookRows(t) {
+  const real = t._real || t; t = eff(t);
   const M = t.modules, R = [];
-  const base = (o, extra) => Object.assign({ acc: num(o.acc) > 0 && num(o.paid) == null ? num(o.acc) : null, cur: o.cur || 'EUR', opens: o.opens || '', deadline: o.deadline || '', ref: o.ref || '', notes: '' }, extra);
-  const eff = effStatus;
+  const base = (o, extra) => Object.assign({ accTxt: accText(o), cur: o.cur || 'EUR', opens: o.opens || '', deadline: o.deadline || '', ref: o.ref || '', notes: '' }, extra);
+  const es = effStatus;
   const dr = (a, b) => { const x = parseISO(a), y = parseISO(b); return x ? fmtDateShort(x) + (y ? ' → ' + fmtDateShort(y) : '') : ''; };
   if (M.book) t.book.forEach((b, i) => R.push(base(b, { key: 'b' + b.id, src: 'book', kind: 'book', path: `book.${i}`, what: b.what || '–', sub: '', notes: b.notes || '', url: b.url || '', status: b.status || 'todo', manual: true })));
   if (M.flights) t.flights.legs.forEach((leg, li) => leg.opts.forEach((o, oi) => {
     if (leg.chosen !== o.id) return; const f = chosenFare(o);
-    R.push(base(o, { key: 'f' + o.id, src: 'flights', kind: 'opt', path: `flights.legs.${li}.opts.${oi}`, what: 'Volo ' + (leg.name || '') + ': ' + (o.airline || 'volo') + (f ? ' · ' + fareName(f) : ''), sub: [o.from, o.to].filter(Boolean).map(codeOf).join(' → ') + (o.dep ? ' · ' + fmtDT(o.dep) : ''), url: o.link || '', status: eff(o), lineId: 'f' + o.id }));
+    R.push(base(o, { key: 'f' + o.id, src: 'flights', kind: 'opt', path: `flights.legs.${li}.opts.${oi}`, what: 'Volo ' + (leg.name || '') + ': ' + (o.airline || 'volo') + (f ? ' · ' + fareName(f) : ''), sub: [o.from, o.to].filter(Boolean).map(codeOf).join(' → ') + (o.dep ? ' · ' + fmtDT(o.dep) : ''), url: o.link || '', status: es(o), lineId: 'f' + o.id }));
   }));
-  if (M.transport) t.transport.forEach((x, i) => R.push(base(x, { key: 't' + x.id, src: 'transport', kind: 'transport', path: `transport.${i}`, what: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), sub: x.date ? fmtDateShort(parseISO(x.date)) + (x.dep ? ' ' + x.dep : '') : '', url: x.url || '', notes: x.notes || '', status: eff(x), lineId: 't' + x.id })));
-  if (M.stays) t.stays.forEach((x, i) => R.push(base(x, { key: 's' + x.id, src: 'stays', kind: 'stay', path: `stays.${i}`, what: 'Alloggio: ' + (x.name || x.city || 'senza nome'), cancel: cancelChip(x), sub: dr(x.in, x.out), url: x.url || '', notes: x.notes || '', status: eff(x), lineId: 's' + x.id })));
-  if (M.costs) t.costs.forEach((c, i) => { if (BOOK_CATS.includes(c.cat) && !c.est) R.push(base(c, { key: 'c' + c.id, src: 'costs', kind: 'cost', path: `costs.${i}`, what: c.cat + ': ' + (c.desc || 'senza nome'), sub: '', url: '', status: eff(c), lineId: c.id })); });
+  if (M.transport) t.transport.forEach((x, i) => R.push(base(x, { key: 't' + x.id, src: 'transport', kind: 'transport', path: `transport.${i}`, what: (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?'), sub: x.date ? fmtDateShort(parseISO(x.date)) + (x.dep ? ' ' + x.dep : '') : '', url: x.url || '', notes: x.notes || '', status: es(x), lineId: 't' + x.id })));
+  if (M.stays) t.stays.forEach((x, i) => R.push(base(x, { key: 's' + x.id, src: 'stays', kind: 'stay', path: `stays.${i}`, what: 'Alloggio: ' + (x.name || x.city || 'senza nome'), cancel: cancelChip(x), sub: dr(x.in, x.out), url: x.url || '', notes: x.notes || '', status: es(x), lineId: 's' + x.id })));
+  if (M.costs) t.costs.forEach(c => { if ((BOOK_CATS.includes(c.cat) || c.toBook) && !c.est) R.push(base(c, { key: 'c' + c.id, src: 'costs', kind: 'cost', path: costPath(real, c), what: c.cat + ': ' + (c.desc || 'senza nome'), sub: '', url: c.url || '', notes: c.notes || '', status: es(c), lineId: c.id })); });
   R.forEach(r => { r.done = r.status !== 'todo'; r.isPaid = r.status === 'paid'; });
   return R;
 }

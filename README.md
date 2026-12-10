@@ -11,6 +11,7 @@ Sito statico (HTML, CSS e JavaScript, senza server) per GitHub Pages. Tutto si c
 - **Alloggi, cancellazione gratuita**: nell'alloggio c'è "Cancellazione gratuita entro" (data e ora facoltativa). La scadenza compare nella scheda Alloggi e in Da prenotare, in rosa quando mancano 7 giorni o meno.
 - **Impostazioni** (in alto nella pagina del viaggio): solo nome, date, persone, valute, stato, colore e schede visibili. Tutto il resto (giorni, voli, trasporti, alloggi, spese, valigia, link) si modifica solo dalle singole schede.
 - **Pagato, acconto, prenotato**: se scrivi un importo in "Pagato tutto" o in "Acconto versato", la voce diventa automaticamente "Prenotata". Con un acconto il costo resta da pagare per la parte mancante (nei costi vedi "restano X €"); "Pagato tutto" chiude il conto. Nelle spese il tasto "Calcola" scrive il totale da importo, persone e volte.
+- **Pagamenti in valuta straniera**: se la voce è in dollari, sol ecc., accanto all'acconto e al saldo compaiono i campi "euro addebitati": scrivi quanti euro ti ha tolto davvero Revolut (o la banca) quel giorno. I totali, il "già pagato" e il resoconto di fine viaggio usano quegli euro veri (nei costi la riga mostra "cambio reale"). Se li lasci vuoti il sito converte col cambio impostato. Puoi anche scrivere solo gli euro, senza l'importo in valuta. Per il saldo conta solo la parte pagata dopo l'acconto.
 - **Da prenotare si compila da solo**: ci finiscono il volo scelto, treni/bus/auto, alloggi e le spese di tipo Attività e Ingressi che non sono segnati come pagati. Per ognuno scegli "Da prenotare" o "Prenotato" e, in Modifica, scrivi "Si apre il" e "Prenota entro" (con l'avviso di scadenza). Quando segni pagato, la riga si chiude. Restano anche le voci scritte a mano.
 - **Pianifica / Modifica (vecchia pagina)**: compili tutto. Dai interruttori "Cosa include il viaggio" mostri o nascondi le schede (Itinerario, Voli, Treni/bus e altro, Alloggi, Costi, Da prenotare, Mappa, Altimetria, Km e tempi, Valigia, Link). Una scheda nascosta non cancella i dati e i suoi costi non contano nei totali.
 - **Fatto: vedi la dashboard**: il viaggio si presenta come dashboard, con le sole schede attive.
@@ -79,6 +80,22 @@ L'app sul telefono ha una memoria sua, separata da quella di Safari: i viaggi co
 
 Quando aggiorni i file su GitHub, l'app si aggiorna da sola alla prima apertura con rete (a volte serve chiuderla e riaprirla).
 
+## Stato del viaggio: In programma, Progetto, Fatto
+
+In Impostazioni → Generale. **In programma** passa tra i "Fatti" da solo il giorno dopo la data di ritorno. **Fatto** lo scegli tu. **Progetto** è un viaggio ancora solo pensato: sta in una sezione a parte (nel menu e nella panoramica) e non conta nei costi previsti.
+
+## Esperienze facoltative (scheda "Esperienze facoltative")
+
+Attiva la scheda da Impostazioni → "Cosa include il viaggio". Un **extra** è un'attività o un'alternativa che puoi scegliere o togliere con un tocco: quando cambia, cambiano subito programma, giorni, costi, mappa e km. Ogni card dice quanto costa o fa risparmiare a testa e se aggiunge o toglie giorni.
+- **Gruppo**: extra con lo stesso gruppo sono alternative (sceglierne una toglie le altre).
+- **Effetti**: ogni extra ha uno o più effetti, uno per giorno: testo da aggiungere alla descrizione, voci della scaletta da aggiungere (anche "all'inizio" o "dopo" una voce) o da togliere, spese da aggiungere o da togliere.
+- **Giorni che compaiono o spariscono**: nella scheda di un giorno scegli "compare solo se è scelto" / "sparisce se è scelto" un extra (per esempio una notte in più a Lima).
+- Le spese possono essere "ogni giorno del viaggio" (si moltiplicano per i giorni effettivi) e possono comparire in "Da prenotare" con link e note.
+
+## Modelli
+
+"Nuovo viaggio" → **Perù, 15 giorni con esperienze facoltative**: crea un Progetto già compilato (giorni, scaletta, tappe con mappa e quote, spese con valute, extra). Il modello non conosce i tuoi voli: le decisioni che nel vecchio sito del Perù dipendevano dagli orari dei voli (notte a Lima all'arrivo e prima del rientro, bus o taxi) qui sono extra da scegliere a mano.
+
 ## Cosa fa da solo e cosa no
 
 - **Luoghi e quote**: in ogni tappa, "Cerca" trova il luogo (OpenStreetMap), ne mette le coordinate e la quota (Open-Meteo).
@@ -88,4 +105,4 @@ Quando aggiorni i file su GitHub, l'app si aggiorna da sola alla prima apertura 
 
 ## File
 
-- `index.html`: aspetto. `core.js`: dati e salvataggio. `flights.js`: scali, fusi orari, tariffe. `calc.js`: costi, km, itinerario automatico. `editor.js`: modalità Pianifica. `views.js`: dashboard. `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.
+- `index.html`: aspetto. `core.js`: dati e salvataggio. `flights.js`: scali, fusi orari, tariffe. `calc.js`: costi, km, itinerario automatico. `editor.js`: modalità Pianifica. `views.js`: dashboard. `templates.js`: modelli di viaggio (Perù). `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.

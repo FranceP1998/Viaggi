@@ -19,15 +19,15 @@ let lastKey = '';
 function render() {
   const r = curRoute(), t = r.id ? tripById(r.id) : null;
   const key = r.view + ':' + (r.id || ''), y = window.scrollY;
-  const main = r.view === 'edit' ? editView(t) : r.view === 'trip' ? tripView(t) : homeView();
+  const main = r.view === 'edit' ? editView(t) : r.view === 'trip' ? tripView(eff(t)) : homeView();
   app.innerHTML = `<header class="topbar"><button type="button" class="ib" data-a="nav" aria-label="Menu">${icon('menu', 22)}</button><b>${t ? esc(t.name) : 'I miei viaggi'}</b></header>
     <div class="shell"><aside id="side">${sidebarHTML(t ? t.id : '')}</aside><div class="scrim" data-a="nav"></div><div id="content"><div class="wrap">${main}</div></div></div>`;
   document.title = t ? t.name + ' · Viaggi' : 'I miei viaggi';
   window.scrollTo(0, key === lastKey ? y : 0); lastKey = key;
   if (r.view === 'trip') {
     const tab = UI.tab[t.id];
-    if (tab === 'map') initMap(t);
-    if (['map', 'km', 'elev'].includes(tab)) ensureRoutes(t);
+    if (tab === 'map') initMap(eff(t));
+    if (['map', 'km', 'elev'].includes(tab)) ensureRoutes(eff(t));
   }
   if (ITEM && dlg.open) refreshItem();
 }
@@ -44,14 +44,14 @@ dlg2.addEventListener('click', ev => { if (ev.target === dlg2) dlg2.close(); });
    Mostra il modulo di UNA voce. I campi si salvano da soli: "Fatto" chiude e la voce è già nel programma.
    Una voce nuova lasciata vuota, o annullata, sparisce da sola. */
 let ITEM = null;                                                    // { kind, path, isNew, snap }
-const ITEM_ARR = { day: 'days', leg: 'flights.legs', transport: 'transport', stay: 'stays', cost: 'costs', book: 'book', pack: 'packing', link: 'links' };
-const ITEM_NAME = { day: 'giorno', leg: 'tratta', opt: 'offerta di volo', transport: 'trasporto', stay: 'alloggio', cost: 'spesa', book: 'voce da prenotare', pack: 'oggetto', link: 'link' };
-const ITEM_NEW = { day: 'Nuovo giorno', leg: 'Nuova tratta', opt: 'Nuova offerta di volo', transport: 'Nuovo trasporto', stay: 'Nuovo alloggio', cost: 'Nuova spesa', book: 'Nuova voce da prenotare', pack: 'Nuovo oggetto', link: 'Nuovo link' };
+const ITEM_ARR = { day: 'days', leg: 'flights.legs', transport: 'transport', stay: 'stays', cost: 'costs', book: 'book', pack: 'packing', link: 'links', extra: 'extras' };
+const ITEM_NAME = { day: 'giorno', leg: 'tratta', opt: 'offerta di volo', transport: 'trasporto', stay: 'alloggio', cost: 'spesa', book: 'voce da prenotare', pack: 'oggetto', link: 'link', extra: 'extra' };
+const ITEM_NEW = { day: 'Nuovo giorno', leg: 'Nuova tratta', opt: 'Nuova offerta di volo', transport: 'Nuovo trasporto', stay: 'Nuovo alloggio', cost: 'Nuova spesa', extra: 'Nuovo extra', book: 'Nuova voce da prenotare', pack: 'Nuovo oggetto', link: 'Nuovo link' };
 const snapOf = o => JSON.stringify(o, (k, v) => k === 'id' ? undefined : v);
 function itemForm(t) {
   const { kind, path } = ITEM;
   if (kind === 'rates') return ratesForm(t);
-  if (kind === 'pickday') return `<p class="small">Le tappe (luoghi con la posizione) stanno dentro ogni giorno: scegli il giorno.</p><div class="daylist">${t.days.length ? t.days.map((d, i) => { const dt = dayDate(t, i); return `<button type="button" class="daybtn" data-a="editItem" data-k="day" data-p="days.${i}"><b>Giorno ${i + 1}</b><span class="small">${dt ? fmtDate(dt) : ''} ${esc(d.title || '')}</span><span class="small">${d.stops.length} ${d.stops.length === 1 ? 'tappa' : 'tappe'}</span></button>`; }).join('') : '<p class="small">Prima aggiungi un giorno dalla scheda Itinerario.</p>'}</div>`;
+  if (kind === 'pickday') return `<p class="small">Le tappe (luoghi con la posizione) stanno dentro ogni giorno: scegli il giorno.</p><div class="daylist">${eff(t).days.length ? eff(t).days.map((d, i) => { const dt = dayDate(eff(t), i); return `<button type="button" class="daybtn" data-a="editItem" data-k="day" data-p="${d._p}"><b>Giorno ${i + 1}</b><span class="small">${dt ? fmtDate(dt) : ''} ${esc(d.title || '')}</span><span class="small">${d.stops.length} ${d.stops.length === 1 ? 'tappa' : 'tappe'}</span></button>`; }).join('') : '<p class="small">Prima aggiungi un giorno dalla scheda Itinerario.</p>'}</div>`;
   const o = getPath(t, path); if (!o) return null;
   const i = +path.split('.').pop();
   switch (kind) {
@@ -60,7 +60,8 @@ function itemForm(t) {
     case 'opt': return optForm(t, getPath(t, path.replace(/\.opts\.\d+$/, '')), o, path);
     case 'transport': return `<div class="grid">${transportRow(t, o, path)}</div>`;
     case 'stay': return `<div class="grid">${stayRow(t, o, path)}</div>`;
-    case 'cost': return `<div class="grid">${costForm(t, o, i)}</div>`;
+    case 'cost': return `<div class="grid">${costForm(t, o, path, /\.fx\./.test(path))}</div>`;
+    case 'extra': return extraForm(t, o, path);
     case 'book': return `<div class="grid">${bookRow(t, o, path)}</div>`;
     case 'pack': return `<div class="grid">${packRow(t, o, path)}</div>`;
     case 'link': return `<div class="grid">${linkRow(t, o, path)}</div>`;
@@ -72,7 +73,8 @@ function itemTitle(t) {
   if (kind === 'rates') return 'Valute e cambi';
   if (kind === 'pickday') return 'Tappe: scegli il giorno';
   if (isNew) return ITEM_NEW[kind];
-  return 'Modifica ' + ITEM_NAME[kind] + (kind === 'day' ? ' ' + (+path.split('.').pop() + 1) : '');
+  if (kind === 'day') { const E = eff(curTrip()), ei = E.days.findIndex(x => x._p === path); return 'Modifica giorno' + (ei >= 0 ? ' ' + (ei + 1) : ' (nascosto)'); }
+  return 'Modifica ' + ITEM_NAME[kind];
 }
 const sheetData = t => `<datalist id="regions">${[...new Set(t.days.map(d => (d.region || '').trim()).filter(Boolean))].map(r => `<option value="${esc(r)}">`).join('')}</datalist><datalist id="fareNames">${['Base', 'Light', 'Basic', 'Standard', 'Smart', 'Plus', 'Flex', 'Comfort'].map(x => `<option value="${x}">`).join('')}</datalist>`;
 function sheetHTML(t) {
@@ -97,7 +99,8 @@ function refreshItem() {                                           // dopo ogni 
 }
 function removeAt(t, p, i) {                                       // toglie una voce da un elenco e pulisce i collegamenti
   const arr = getPath(t, p), x = arr[i]; arr.splice(i, 1);
-  if (p === 'days') t.costs.forEach(c => { if (c.day === x.id) c.day = ''; });
+  if (p === 'days') { t.costs.forEach(c => { if (c.day === x.id) c.day = ''; }); (t.extras || []).forEach(e => e.fx.forEach(f => { if (f.day === x.id) f.day = ''; })); }
+  if (p === 'extras') t.days.forEach(d => { if (d.showWith === x.id) d.showWith = ''; if (d.hideWith === x.id) d.hideWith = ''; });
   if (/\.fares$/.test(p)) { const o = getPath(t, p.replace(/\.fares$/, '')); if (o.fare === x.id) o.fare = ''; }
   if (/\.opts$/.test(p)) { const leg = getPath(t, p.replace(/\.opts$/, '')); if (leg.chosen === x.id) leg.chosen = null; }
 }
@@ -119,6 +122,7 @@ function openNewTrip() {
     <label class="f" style="width:120px"><span>Persone</span><input type="number" name="people" min="1" value="2"></label>
     <p class="small" style="margin:6px 0 8px"><b>Cosa include?</b> Potrai cambiare tutto dopo.</p>
     <div class="modgrid compact">${MODULES.map(m => `<label class="mod${m.def ? ' on' : ''}"><input type="checkbox" name="m_${m.id}"${m.def ? ' checked' : ''}><span class="mi">${icon(m.ic, 20)}</span><span><b>${m.name}</b></span></label>`).join('')}</div>
+    <div class="tplbox"><p class="small"><b>Oppure parti da un modello</b> (un viaggio già compilato):</p><button type="button" class="btn ghost sm" data-a="tpl" data-id="peru">${icon('star', 15)} Perù, 15 giorni con esperienze facoltative</button></div>
     <div class="inl" style="margin-top:16px"><button class="btn" type="submit">Crea e pianifica</button><button type="button" class="btn ghost" data-a="closeDlg">Annulla</button></div></form>`);
 }
 function openSettings() {
@@ -169,7 +173,7 @@ document.addEventListener('submit', async ev => {
 /* ---------- campi: salvataggio quando si esce dal campo ---------- */
 function sanitizeCurs(t) {
   const ok = new Set(t.curs), fix = o => { if (o && o.cur && !ok.has(o.cur)) o.cur = 'EUR'; };
-  t.costs.forEach(fix); t.transport.forEach(fix); t.stays.forEach(fix); t.flights.legs.forEach(l => l.opts.forEach(fix));
+  t.costs.forEach(fix); (t.extras || []).forEach(e => e.fx.forEach(f => f.costs.forEach(fix))); t.transport.forEach(fix); t.stays.forEach(fix); t.flights.legs.forEach(l => l.opts.forEach(fix));
 }
 document.addEventListener('change', ev => {
   const el = ev.target;
@@ -183,7 +187,7 @@ document.addEventListener('change', ev => {
     const codes = [...new Set(el.value.toUpperCase().split(/[^A-Z]+/).filter(c => c.length === 3 && c !== 'EUR'))];
     t.curs = ['EUR', ...codes]; sanitizeCurs(t); if (codes.length && !Object.keys(S.rates).length) fetchRates(true);
     save(); refreshCurSelects(t); if (ITEM && ITEM.kind === 'rates') render(); return;
-  } else if (ty === 'done') { v = el.value === 'yes' ? true : el.value === 'no' ? false : null; }
+  } else if (ty === 'done') { const sv = el.value; v = sv === 'yes' ? true : sv === 'idea' ? false : null; t.idea = sv === 'idea'; }
   else v = el.value;
   setPath(root, b, v);
   if (/\.nstops$/.test(b)) {                                     // adegua l'elenco degli scali
@@ -191,8 +195,9 @@ document.addEventListener('change', ev => {
     while (o.via.length < n) o.via.push(NEW.via()); o.via.length = n;
   }
   if (/^tz\./.test(b)) setPath(root, b, String(v).trim());
+  const fm = b.match(/^(extras\.\d+\.fx\.\d+)\.day$/); if (fm) getPath(root, fm[1]).costs.forEach(c => { c.day = v; });
   if (b === 'done' && v === true) lockRates(t);
-  const pm = b.match(/^(.*)\.(paid|acc)$/);                     // pagato o acconto: la voce risulta anche prenotata
+  const pm = b.match(/^(.*)\.(paid|acc|paidEur|accEur)$/);                     // pagato o acconto: la voce risulta anche prenotata
   if (pm && v !== '' && v != null) markBooked(root, pm[1]);
   save();
   if (/^(flights|tz)\./.test(b) || b === 'people') softFlights(t);
@@ -263,6 +268,7 @@ document.addEventListener('click', async ev => {
     case 'add': {
       const arr = getPath(t, D.p); const x = NEW[D.k]();
       if (D.k === 'stop' && arr.length) x.mode = arr[arr.length - 1].mode || 'car';
+      if (D.k === 'cost' && /\.fx\.\d+\.costs$/.test(D.p)) x.day = getPath(t, D.p.replace(/\.costs$/, '')).day;
       arr.push(x);
       if (D.k === 'day') { UI.open[t.id + ':dy:' + x.id] = true; saveUI(); }
       save(); render(); break;
@@ -277,6 +283,12 @@ document.addEventListener('click', async ev => {
       arr.push(x); save(); openItem(k, `${ap}.${arr.length - 1}`, true); break;
     }
     case 'editItem': openItem(D.k, D.p, false); break;
+    case 'toggleExtra': {
+      const e = t.extras.find(x => x.id === D.id); if (!e) break;
+      e.on = !e.on; if (e.on && e.group) t.extras.forEach(x => { if (x !== e && x.group === e.group) x.on = false; });
+      save(); render(); break;
+    }
+    case 'tpl': { const nt = tplTrip(D.id); if (!nt) break; S.trips.push(nt); save(); dlg.close(); location.hash = `#/t/${nt.id}`; break; }
     case 'openRates': openItem('rates', '', false); break;
     case 'pickDay': openItem('pickday', '', false); break;
     case 'itemDone': dlg.close(); break;
@@ -296,7 +308,7 @@ document.addEventListener('click', async ev => {
     case 'dupDay': { const i = +D.i, c = cloneIds(t.days[i]); c.title = c.title ? c.title + ' (copia)' : ''; t.days.splice(i + 1, 0, c); save(); if (ITEM) { ITEM = null; dlg.close(); } render(); break; }
     case 'sortItems': { const it = t.days[+D.i].items; it.sort((x, y) => (x.t || '99:99') < (y.t || '99:99') ? -1 : (x.t || '99:99') > (y.t || '99:99') ? 1 : 0); save(); render(); break; }
     case 'paidEst': {
-      const c = t.costs[+D.i], amt = num(c.amt);
+      const c = getPath(t, D.p), amt = num(c.amt);
       if (amt == null) { toast('Scrivi prima l’importo'); break; }
       c.paid = +(amt * (c.scope === 'pp' ? t.people : 1) * (num(c.mult) || 1)).toFixed(2); c.status = 'booked'; save(); render(); break;
     }
@@ -317,6 +329,7 @@ document.addEventListener('click', async ev => {
     }
     case 'togglePaid': {
       const l = totals(t).lines.find(x => x.id === D.id); if (!l) break;
+      if (l.isPaid) l.ref.paidEur = '';
       l.ref.paid = l.isPaid ? '' : +((l.amt || 0) * (l.scope === 'pp' ? t.people : 1) * (l.mult || 1)).toFixed(2);
       if (!l.isPaid) l.ref.status = 'booked';
       save(); render(); break;
@@ -324,7 +337,7 @@ document.addEventListener('click', async ev => {
     case 'rates': await fetchRates(false); if (ITEM) refreshItem(); else if (dlg.open) openSettings(); break;
     case 'lockRates': lockRates(t); save(); render(); toast('Cambio bloccato'); break;
     case 'reroute': t.route = {}; save(); render(); toast('Ricalcolo le strade…'); break;
-    case 'dupTrip': { const c = cloneIds(t); c.id = uid(); c.name += ' (copia)'; c.done = null; S.trips.push(c); save(); location.hash = `#/t/${c.id}/edit`; break; }
+    case 'dupTrip': { const c = clone(t); c.id = uid(); delete c.mod; c.name += ' (copia)'; c.done = null; S.trips.push(c); save(); location.hash = `#/t/${c.id}/edit`; break; }
     case 'delTrip': if (confirm('Eliminare per sempre il viaggio “' + t.name + '”?')) { S.gone = [...(S.gone || []), t.id]; S.trips = S.trips.filter(x => x !== t); save(); location.hash = '#/'; } break;
     case 'saveUrl': {
       const u = document.getElementById('sburl').value.trim();

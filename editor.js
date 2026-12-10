@@ -18,10 +18,17 @@ function F(label, path, val, o = {}) {
   return `<label class="f ${o.cls || ''}"><span>${esc(label)}</span>${inner}</label>`;
 }
 /* pagamenti: acconto (versato in parte) e pagato tutto. Scrivere un importo segna anche la voce come prenotata. */
-const payFields = (p, x) => F('Acconto versato (totale)', p + '.acc', x.acc, { num: true, cls: 'sm' }) + F('Pagato tutto (totale)', p + '.paid', x.paid, { num: true, cls: 'sm' });
+const foreign = x => x.cur && x.cur !== 'EUR';
+const curTag = x => foreign(x) ? ' in ' + x.cur : '';
+const payNote = x => foreign(x) ? `<p class="small w-all">Se hai pagato da Revolut o altro, scrivi negli spazi “euro addebitati” quanti euro ti sono stati tolti davvero: conta il cambio di quel giorno. Per il saldo conta solo la parte pagata dopo l'acconto. Se li lasci vuoti il sito converte col suo cambio.</p>` : '';
+const accEurF = (p, x) => foreign(x) ? F('Acconto: euro addebitati', p + '.accEur', x.accEur, { num: true, cls: 'sm' }) : '';
+const paidEurF = (p, x) => foreign(x) ? F('Saldo: euro addebitati', p + '.paidEur', x.paidEur, { num: true, cls: 'sm' }) : '';
+const payFields = (p, x) => F('Acconto versato' + curTag(x), p + '.acc', x.acc, { num: true, cls: 'sm' }) + accEurF(p, x)
+  + F('Pagato tutto' + curTag(x) + ' (acconto compreso)', p + '.paid', x.paid, { num: true, cls: 'sm' }) + paidEurF(p, x) + payNote(x);
 const optsOf = obj => Object.entries(obj);
+const xOpts = t => [['', '–']].concat((t.extras || []).map(e => [e.id, e.title || 'Extra senza nome']));
 const curOpts = t => t.curs.map(c => [c, c]);
-const dayOpts = t => [['', '–']].concat(t.days.map((d, i) => [d.id, 'Giorno ' + (i + 1) + (d.title ? ': ' + d.title.slice(0, 24) : '')]));
+const dayOpts = t => { const E = eff(t); return [['', '–']].concat(t.days.map(d => { const ei = E.days.findIndex(x => x.id === d.id); return [d.id, (ei >= 0 ? 'Giorno ' + (ei + 1) : 'Giorno non in uso') + (d.title ? ': ' + d.title.slice(0, 24) : '')]; })); };
 const btn = (label, a, attrs = '', cls = '') => `<button type="button" class="btn sm ${cls}" data-a="${a}" ${attrs}>${label}</button>`;
 const rowActs = (p, i, n) => `<div class="rc-act">
   <button type="button" class="ib" title="Su" data-a="mv" data-p="${p}" data-i="${i}" data-dir="-1"${i === 0 ? ' disabled' : ''}>${icon('up', 16)}</button>
@@ -39,7 +46,10 @@ const NEW = {
   day: () => ({ id: uid(), region: '', title: '', desc: '', items: [], stops: [] }),
   item: () => ({ id: uid(), t: '', dur: '', arr: '', arrNext: false, k: 'visit', x: '' }),
   stop: () => ({ id: uid(), name: '', lat: '', lng: '', alt: '', mode: 'car', night: false, km: '', hrs: '' }),
-  cost: () => ({ id: uid(), desc: '', cat: 'Altro', est: false, amt: '', cur: 'EUR', scope: 'pp', mult: 1, paid: '', day: '', status: 'todo', opens: '', deadline: '', ref: '' }),
+  cost: () => ({ id: uid(), desc: '', cat: 'Altro', est: false, amt: '', cur: 'EUR', scope: 'pp', mult: 1, perDay: false, toBook: false, paid: '', day: '', status: 'todo', opens: '', deadline: '', ref: '', url: '', notes: '' }),
+  extra: () => ({ id: uid(), title: '', blurb: '', group: '', on: false, fx: [] }),
+  fx: () => ({ id: uid(), day: '', desc: '', hide: {}, drop: {}, adds: [], costs: [] }),
+  xadd: () => ({ id: uid(), t: '', dur: '', arr: '', arrNext: false, k: 'visit', x: '', after: '' }),
   book: () => ({ id: uid(), what: '', status: 'todo', opens: '', deadline: '', url: '', ref: '', notes: '' }),
   leg: () => ({ id: uid(), name: '', from: '', to: '', date: '', want: { cabin: '', hold: '', seat: '' }, chosen: null, opts: [] }),
   opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', nstops: 0, via: [], dur: '', cur: 'EUR', fares: [NEW.fare('Base')], fare: '', status: 'todo', opens: '', deadline: '', link: '', notes: '', paid: '', ref: '' }),
@@ -68,7 +78,7 @@ function editView(t) {
 }
 
 function generalEd(t) {
-  const st = t.done === true ? 'yes' : (t.done === false ? 'no' : '');
+  const st = t.done === true ? 'yes' : (t.idea ? 'idea' : '');
   return `<div class="grid">
     ${F('Nome del viaggio', 'name', t.name, { cls: 'w2', r: true })}
     ${F('Partenza', 'start', t.start, { type: 'date', r: true })}
@@ -76,11 +86,11 @@ function generalEd(t) {
     ${F('Persone', 'people', t.people, { num: true, r: true })}
     <label class="f"><span>Valute usate (oltre all’euro)</span><input type="text" data-b="curs" data-t="curs" value="${esc(t.curs.filter(c => c !== 'EUR').join(', '))}" placeholder="es. USD, PEN"></label>
     <label class="f"><span>Stato</span><select data-b="done" data-t="done" data-r="1">
-      <option value=""${st === '' ? ' selected' : ''}>Automatico (fatto dopo il ritorno)</option>
-      <option value="no"${st === 'no' ? ' selected' : ''}>In programma</option>
+      <option value=""${st === '' ? ' selected' : ''}>In programma</option>
+      <option value="idea"${st === 'idea' ? ' selected' : ''}>Progetto (non ancora in programma)</option>
       <option value="yes"${st === 'yes' ? ' selected' : ''}>Fatto</option></select></label>
   </div>
-  <p class="small">Se crei i giorni nell’itinerario, il ritorno si calcola da solo dal numero di giorni.</p>
+  <p class="small">“In programma” diventa “Fatto” da solo il giorno dopo il ritorno. “Progetto” è per un viaggio solo pensato: sta in una sezione a parte e non conta nei costi previsti.</p>
   ${F('Descrizione (appare in cima alla dashboard)', 'intro', t.intro, { type: 'textarea', rows: 2 })}
   <div class="f"><span>Colore</span><div class="swatches">${TRIP_COLORS.map(c => `<button type="button" class="sw${c === t.color ? ' on' : ''}" style="background:${c}" data-a="color" data-c="${c}" aria-label="Colore ${c}"></button>`).join('')}</div></div>
   <div class="inl" style="margin-top:14px">${btn('Duplica questo viaggio', 'dupTrip', '', 'ghost')} ${btn('Elimina il viaggio', 'delTrip', '', 'danger')}</div>`;
@@ -121,7 +131,8 @@ function dayForm(t, d, i) {
       ${F('Zona / tappa principale', p + '.region', d.region, { list: 'regions', r: true, ph: 'es. Cusco' })}
     </div>
     ${F('Descrizione', p + '.desc', d.desc, { type: 'textarea', rows: 4, ph: 'Racconta la giornata. Una riga vuota separa i paragrafi.' })}
-    ${autoBox(t, i)}
+    ${(t.extras || []).length ? `<div class="grid">${F('Il giorno compare solo se è scelto', p + '.showWith', d.showWith || '', { type: 'select', opts: xOpts(t), r: true })}${F('Il giorno sparisce se è scelto', p + '.hideWith', d.hideWith || '', { type: 'select', opts: xOpts(t), r: true })}</div>` : ''}
+    ${(() => { const E = eff(t), ei = E.days.findIndex(x => x._p === p); return ei < 0 ? '' : autoBox(E, ei); })()}
     <h4 class="sub">Scaletta</h4>
     ${(() => { const tms = dayTimes(d.items); return d.items.map((x, j) => itemEd(p, x, j, d.items.length, i, tms[j])).join(''); })()}
     <div class="inl">${addBtn('Aggiungi una voce', p + '.items', 'item')}</div>
@@ -176,11 +187,11 @@ const bookRow = (t, b, p) => F('Cosa', p + '.what', b.what, { cls: 'w2', ph: 'es
   + F('Codice prenotazione', p + '.ref', b.ref) + F('Note', p + '.notes', b.notes, { cls: 'w2' });
 const transportRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Da', p + '.from', x.from) + F('A', p + '.to', x.to)
   + F('Data', p + '.date', x.date, { type: 'date' }) + F('Partenza', p + '.dep', x.dep, { type: 'time', cls: 'sm' }) + F('Arrivo', p + '.arr', x.arr, { type: 'time', cls: 'sm' })
-  + F('Compagnia / linea', p + '.operator', x.operator) + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), cls: 'sm' })
+  + F('Compagnia / linea', p + '.operator', x.operator) + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm', r: true })
   + F('Il prezzo è', p + '.scope', x.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']] }) + bookFields(p, x)
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Link', p + '.url', x.url, { type: 'url' }) + F('Note', p + '.notes', x.notes, { cls: 'w2' });
 const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es. Hotel Casa Andina' }) + F('Città', p + '.city', x.city) + F('Check-in', p + '.in', x.in, { type: 'date', r: true }) + F('Check-out', p + '.out', x.out, { type: 'date', r: true })
-  + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), cls: 'sm' })
+  + F('Prezzo', p + '.price', x.price, { num: true, cls: 'sm' }) + F('Il prezzo è', p + '.mode', x.mode, { type: 'select', opts: [['total', 'per tutto il soggiorno'], ['night', 'a notte']] }) + F('Valuta', p + '.cur', x.cur, { type: 'select', opts: curOpts(t), r: true, cls: 'sm', r: true })
   + F('Importo riferito a', p + '.scope', x.scope, { type: 'select', opts: [['sh', 'tutti insieme'], ['pp', 'ogni persona']] }) + bookFields(p, x)
   + F('Cancellazione gratuita entro', p + '.cancelBy', x.cancelBy, { type: 'date' }) + F('Ora limite (facoltativa)', p + '.cancelTime', x.cancelTime, { type: 'time', cls: 'sm' })
   + payFields(p, x) + F('Codice', p + '.ref', x.ref) + F('Indirizzo', p + '.address', x.address, { cls: 'w2' })
@@ -189,21 +200,57 @@ const stayRow = (t, x, p) => F('Nome', p + '.name', x.name, { cls: 'w2', ph: 'es
 const packRow = (t, x, p) => F('Fatto', p + '.done', x.done, { type: 'check' }) + F('Oggetto', p + '.text', x.text, { cls: 'w2' }) + F('Gruppo', p + '.group', x.group, { ph: 'es. Documenti, Abbigliamento' });
 const linkRow = (t, x, p) => F('Nome', p + '.label', x.label, { cls: 'w2' }) + F('Indirizzo', p + '.url', x.url, { type: 'url', cls: 'w2' }) + F('Nota', p + '.note', x.note, { cls: 'w2' });
 
+/* ---------- esperienze facoltative ---------- */
+function extraForm(t, e, p) {
+  const groups = [...new Set(t.extras.map(x => (x.group || '').trim()).filter(Boolean))];
+  return `<datalist id="xgroups">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+  <div class="grid">${F('Nome', p + '.title', e.title, { cls: 'w2', ph: 'es. Notte a Lima' })}
+    ${F('Gruppo (facoltativo)', p + '.group', e.group, { list: 'xgroups', ph: 'es. Machu Picchu: percorso', r: true, cls: 'w2' })}</div>
+  ${F('Descrizione', p + '.blurb', e.blurb, { type: 'textarea', rows: 3, ph: 'Cosa comporta, perché sceglierla' })}
+  <p class="small">Extra dello stesso gruppo sono alternative: sceglierne una toglie le altre.</p>
+  ${F('Scelto (attivo nel programma)', p + '.on', !!e.on, { type: 'check', r: true })}
+  <h4 class="sub">Cosa cambia quando è scelto <span class="small">(ogni effetto riguarda un giorno)</span></h4>
+  ${e.fx.length ? e.fx.map((f, j) => fxEd(t, e, f, `${p}.fx.${j}`, j)).join('') : '<p class="small">Nessun effetto: l’extra serve solo ad attivare i giorni che dipendono da lui (nel giorno scegli “compare solo se è scelto”).</p>'}
+  <div class="inl">${addBtn('Aggiungi un effetto', p + '.fx', 'fx')}</div>`;
+}
+function fxEd(t, e, f, p, j) {
+  const day = t.days.find(d => d.id === f.day), its = day ? day.items : [], cs = t.costs.filter(c => c.day === f.day);
+  const title = day ? 'Giorno: ' + (day.title || 'senza titolo') : 'Nuovo effetto';
+  const afterOpts = [['', 'in fondo'], ['__first', 'all’inizio']].concat(its.map(i => [i.id, 'dopo: ' + ((i.t ? i.t + ' ' : '') + (i.x || '')).slice(0, 36)]));
+  return `<details class="rowcard fxcard" data-open="${t.id}:fx:${f.id}"${UI.open[t.id + ':fx:' + f.id] === false ? '' : ' open'}><summary><b>${esc(title)}</b> <span class="small">· ${f.adds.length} aggiunte · ${Object.values(f.hide).filter(Boolean).length} tolte · ${f.costs.length} costi</span></summary>
+    <div class="grid">${F('Giorno', p + '.day', f.day, { type: 'select', opts: dayOpts(t), r: true, cls: 'w2' })}</div>
+    ${f.day ? `${F('Testo da aggiungere alla descrizione del giorno', p + '.desc', f.desc, { type: 'textarea', rows: 2 })}
+    ${its.length ? `<h5 class="sub">Voci della scaletta da togliere</h5>${its.map(i => F(((i.t ? i.t + ' · ' : '') + (i.x || 'voce')).slice(0, 70), `${p}.hide.${i.id}`, !!f.hide[i.id], { type: 'check' })).join('')}` : ''}
+    ${cs.length ? `<h5 class="sub">Spese del giorno da togliere</h5>${cs.map(c => F((c.desc || 'spesa') + ' (' + (c.amt === '' ? '–' : c.amt) + ' ' + (c.cur || '') + ')', `${p}.drop.${c.id}`, !!f.drop[c.id], { type: 'check' })).join('')}` : ''}
+    <h5 class="sub">Voci da aggiungere alla scaletta</h5>
+    ${f.adds.map((a, k) => `<div class="rowcard slim"><div class="rc-main"><div class="grid items">${F('Dove', `${p}.adds.${k}.after`, a.after || '', { type: 'select', opts: afterOpts, cls: 'w2' })}${F('Inizio', `${p}.adds.${k}.t`, a.t, { type: 'time', cls: 'sm' })}${F('Durata', `${p}.adds.${k}.dur`, a.dur, { cls: 'sm', ph: '2h' })}${F('Tipo', `${p}.adds.${k}.k`, a.k, { type: 'select', opts: optsOf(KINDS), cls: 'sm' })}${F('Cosa', `${p}.adds.${k}.x`, a.x, { cls: 'grow' })}</div></div>${rowActs(p + '.adds', k, f.adds.length)}</div>`).join('')}
+    <div class="inl">${addBtn('Aggiungi una voce', p + '.adds', 'xadd')}</div>
+    <h5 class="sub">Spese da aggiungere</h5>
+    ${f.costs.map((c, k) => `<div class="rowcard"><div class="grid">${costForm(t, c, `${p}.costs.${k}`, true)}</div>${rowActs(p + '.costs', k, f.costs.length)}</div>`).join('')}
+    <div class="inl">${addBtn('Aggiungi una spesa', p + '.costs', 'cost')}</div>` : '<p class="small">Scegli prima il giorno.</p>'}
+    <div class="inl dayfoot">${btn('Elimina questo effetto', 'del', `data-p="${p.replace(/\.\d+$/, '')}" data-i="${j}"`, 'danger')}</div></details>`;
+}
+
 /* ---------- costi ---------- */
-function costForm(t, c, i) {
-  return `${F('Voce', `costs.${i}.desc`, c.desc, { cls: 'w2', ph: 'es. Pranzi' })}${F('Categoria', `costs.${i}.cat`, c.cat, { type: 'select', opts: COST_CATS.map(x => [x, x]), r: true })}
-    ${F('Importo', `costs.${i}.amt`, c.amt, { num: true, cls: 'sm', r: true })}${F('Valuta', `costs.${i}.cur`, c.cur, { type: 'select', opts: curOpts(t), cls: 'sm', r: true })}
-    ${F('È', `costs.${i}.scope`, c.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']], r: true })}${F('Volte', `costs.${i}.mult`, c.mult, { num: true, cls: 'sm', r: true })}
-    ${F('Giorno', `costs.${i}.day`, c.day, { type: 'select', opts: dayOpts(t) })}
-    ${F('È una stima (non è ancora da pagare)', `costs.${i}.est`, c.est, { type: 'check', cls: 'w-all', r: true })}
-    ${F('Acconto versato (totale)', `costs.${i}.acc`, c.acc, { num: true, cls: 'sm' })}
-    <div class="f"><span>Pagato tutto (totale)</span><div class="inl tight"><input type="text" inputmode="decimal" data-b="costs.${i}.paid" data-t="num" data-r="1" value="${esc(c.paid)}" style="width:90px">${btn('Calcola', 'paidEst', `data-i="${i}"`, 'ghost')}</div></div>
-    ${BOOK_CATS.includes(c.cat) ? bookFields(`costs.${i}`, c) + F('Codice prenotazione', `costs.${i}.ref`, c.ref) : ''}`;
+function costForm(t, c, p, inFx) {
+  const bk = BOOK_CATS.includes(c.cat) || c.toBook;
+  return `${F('Voce', `${p}.desc`, c.desc, { cls: 'w2', ph: 'es. Pranzi' })}${F('Categoria', `${p}.cat`, c.cat, { type: 'select', opts: COST_CATS.map(x => [x, x]), r: true })}
+    ${F('Importo', `${p}.amt`, c.amt, { num: true, cls: 'sm', r: true })}${F('Valuta', `${p}.cur`, c.cur, { type: 'select', opts: curOpts(t), cls: 'sm', r: true })}
+    ${F('È', `${p}.scope`, c.scope, { type: 'select', opts: [['pp', 'a testa'], ['sh', 'in totale']], r: true })}
+    ${c.perDay ? '' : F('Volte', `${p}.mult`, c.mult, { num: true, cls: 'sm', r: true })}
+    ${F('Ogni giorno del viaggio (si moltiplica per i giorni)', `${p}.perDay`, !!c.perDay, { type: 'check', cls: 'w-all', r: true })}
+    ${inFx ? '' : F('Giorno', `${p}.day`, c.day, { type: 'select', opts: dayOpts(t) })}
+    ${F('È una stima (non è ancora da pagare)', `${p}.est`, c.est, { type: 'check', cls: 'w-all', r: true })}
+    ${BOOK_CATS.includes(c.cat) ? '' : F('Compare in “Da prenotare”', `${p}.toBook`, !!c.toBook, { type: 'check', cls: 'w-all', r: true })}
+    ${F('Acconto versato' + curTag(c), `${p}.acc`, c.acc, { num: true, cls: 'sm' })}${accEurF(p, c)}
+    <div class="f"><span>Pagato tutto${curTag(c)} (acconto compreso)</span><div class="inl tight"><input type="text" inputmode="decimal" data-b="${p}.paid" data-t="num" data-r="1" value="${esc(c.paid)}" style="width:90px">${btn('Calcola', 'paidEst', `data-p="${p}"`, 'ghost')}</div></div>${paidEurF(p, c)}${payNote(c)}
+    ${bk ? bookFields(p, c) + F('Codice prenotazione', `${p}.ref`, c.ref) + F('Link', `${p}.url`, c.url || '', { type: 'url' }) : ''}
+    ${F('Note', `${p}.notes`, c.notes || '', { cls: 'w2' })}`;
 }
 function costsEd(t) {
   const T = totals(t), others = T.lines.filter(l => l.src !== 'costs');
   let h = `<p class="small">Importi “a testa” si moltiplicano per le persone (${t.people}). “Volte” serve per cose ripetute, per esempio i pasti per ogni giorno.</p>`;
-  h += t.costs.map((c, i) => `<div class="rowcard"><div class="grid">${costForm(t, c, i)}</div>${rowActs('costs', i, t.costs.length)}</div>`).join('');
+  h += t.costs.map((c, i) => `<div class="rowcard"><div class="grid">${costForm(t, c, `costs.${i}`)}</div>${rowActs('costs', i, t.costs.length)}</div>`).join('');
   h += `<div class="inl">${addBtn('Aggiungi una spesa', 'costs', 'cost')}</div>`;
   if (others.length) h += `<h4 class="sub">Calcolate dagli altri moduli</h4><table class="mini">${others.map(l => `<tr><td>${esc(l.desc)}</td><td class="small">${{ flights: 'Voli', transport: 'Trasporti', stays: 'Alloggi' }[l.src]}</td><td>${eur(l.eur)}${l.isPaid ? ' <span class="paidtag">pagato</span>' : ''}</td></tr>`).join('')}</table>`;
   h += ratesBlock(t, T);

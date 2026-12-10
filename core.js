@@ -12,6 +12,7 @@ const ROUTEKEY = 'viaggi-routes-v1';
 /* ---------- moduli attivabili per ogni viaggio ---------- */
 const MODULES = [
   { id: 'itin',      name: 'Itinerario',           ic: 'cal',      def: true,  desc: 'Giorno per giorno: scaletta oraria, descrizioni, tappe.' },
+  { id: 'extras',    name: 'Esperienze facoltative', ic: 'star',   def: false, desc: 'Attività e alternative a scelta: cambiano programma, giorni e costi.' },
   { id: 'flights',   name: 'Voli',                 ic: 'plane',    def: false, desc: 'Confronta le offerte per ogni tratta e scegli la migliore.' },
   { id: 'transport', name: 'Treni, bus e altro',   ic: 'train',    def: false, desc: 'Biglietti di treni, bus, traghetti, noleggi, transfer.' },
   { id: 'stays',     name: 'Alloggi',              ic: 'bed',      def: false, desc: 'Hotel e case: date, notti, prezzo, prenotazione.' },
@@ -47,6 +48,7 @@ const TRIP_COLORS = ['#1D7390', '#9B3F55', '#3F7F5B', '#C48A1F', '#7A5BA6', '#4F
 
 /* ---------- icone (stile lineare, sobrio) ---------- */
 const ICONS = {
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
   plane: '<path d="M12 3c.8 0 1.5.9 1.5 2v5l8 4.5v2l-8-2.2v4l2.2 1.7v1.5L12 20.5l-3.7 1V20l2.2-1.7v-4l-8 2.2v-2l8-4.5V5c0-1.1.7-2 1.5-2z"/>',
   car: '<path d="M3.5 16.5v-3.8c0-.5.1-1 .3-1.4l1.8-3.7c.3-.6.9-1 1.6-1h9.6c.7 0 1.3.4 1.6 1l1.8 3.7c.2.4.3.9.3 1.4v3.8"/><path d="M3.5 16.5h2M9.5 16.5h5M18.5 16.5h2M4 11.2h16"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
   taxi: '<path d="M3.5 16.5v-3.8c0-.5.1-1 .3-1.4l1.8-3.7c.3-.6.9-1 1.6-1h9.6c.7 0 1.3.4 1.6 1l1.8 3.7c.2.4.3.9.3 1.4v3.8"/><path d="M9.5 4.5V3h5v1.5M3.5 16.5h2M9.5 16.5h5M18.5 16.5h2"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
@@ -136,7 +138,7 @@ function newTrip(o = {}) {
   return {
     id: uid(), name: o.name || 'Nuovo viaggio', start: o.start || '', end: o.end || '', people: o.people || 2,
     color: o.color || TRIP_COLORS[Math.floor(Math.random() * TRIP_COLORS.length)],
-    curs: ['EUR'], rateOv: {}, done: null, intro: '', modules,
+    curs: ['EUR'], rateOv: {}, done: null, idea: false, intro: '', modules, extras: [],
     days: [], costs: [], book: [], flights: { legs: [] }, transport: [], stays: [], packing: [], links: [], route: {}, tz: {}
   };
 }
@@ -160,7 +162,9 @@ function fixTrip(t) {
     if (l.needHold && l.want.hold === '') l.want.hold = t.people;      // vecchio "mi serve la stiva"
     l.opts.forEach(o => fixOpt(t, o));
   });
+  if (t.done === false && !t.idea) t.done = null;                    // “In programma” ora diventa “Fatto” da solo dopo il ritorno
   t.days.forEach(x => { x.items = x.items || []; x.stops = x.stops || []; });
+  t.extras.forEach(e => { e.fx = e.fx || []; e.fx.forEach(f => { f.hide = f.hide || {}; f.drop = f.drop || {}; f.adds = f.adds || []; f.costs = f.costs || []; }); });
   return t;
 }
 function normalize(s) {
@@ -194,13 +198,51 @@ const tripById = id => S.trips.find(t => t.id === id);
 
 /* ---------- date e stato di un viaggio ---------- */
 const startDate = t => parseISO(t.start);
+/* ---------- esperienze facoltative: il viaggio "effettivo" ----------
+   Gli extra scelti cambiano il programma (voci aggiunte o tolte, testo), i giorni che compaiono e i costi.
+   eff(t) restituisce una copia di lavoro del viaggio con tutto già applicato: le schede in sola lettura e i calcoli usano quella.
+   Ogni giorno effettivo ricorda dove sta nel viaggio vero (_p), per poterlo modificare. */
+const extraOn = (t, id) => !!(t.extras || []).find(x => x.id === id && x.on);
+const dayShown = (t, d) => !(d.showWith && !extraOn(t, d.showWith)) && !(d.hideWith && extraOn(t, d.hideWith));
+function buildEff(t) {
+  const act = (t.extras || []).filter(e => e.on), days = [];
+  t.days.forEach((d, ri) => {
+    if (!dayShown(t, d)) return;
+    let items = d.items, desc = d.desc;
+    act.forEach(e => (e.fx || []).forEach(f => {
+      if (f.day !== d.id) return;
+      if (items === d.items) items = d.items.slice();
+      items = items.filter(i => !(f.hide || {})[i.id]);
+      (f.adds || []).forEach(a => {
+        const it = { ...a, _x: e.title }; delete it.after;
+        if (a.after === '__first') items.unshift(it);
+        else { const ix = a.after ? items.findIndex(i => i.id === a.after) : -1; if (ix < 0) items.push(it); else items.splice(ix + 1, 0, it); }
+      });
+      if (f.desc) desc = (desc ? desc + '\n\n' : '') + f.desc;
+    }));
+    days.push({ ...d, items, desc, _p: 'days.' + ri });
+  });
+  const shown = new Set(days.map(d => d.id)), known = new Set(t.days.map(d => d.id)), drop = new Set();
+  act.forEach(e => (e.fx || []).forEach(f => { for (const k in f.drop || {}) if (f.drop[k]) drop.add(k); }));
+  const costs = t.costs.filter(c => !drop.has(c.id) && (!c.day || shown.has(c.day) || !known.has(c.day)));
+  act.forEach(e => (e.fx || []).forEach(f => { if (shown.has(f.day)) (f.costs || []).forEach(c => costs.push(c)); }));
+  return { ...t, days, costs, _eff: true, _real: t };
+}
+const EFFC = new WeakMap();
+function eff(t) {
+  if (t._eff || (!(t.extras || []).length && !t.days.some(d => d.showWith || d.hideWith))) return t;
+  const c = EFFC.get(t); if (c && c.rev === REV) return c.e;
+  const e = buildEff(t); EFFC.set(t, { rev: REV, e }); return e;
+}
+const isIdea = t => t.idea === true && t.done !== true;
 function endDate(t) {
+  t = eff(t);
   const s = startDate(t);
   if (s && t.days.length) return addDays(s, t.days.length - 1);
   return parseISO(t.end) || s;
 }
 const dayDate = (t, i) => { const s = startDate(t); return s ? addDays(s, i) : null; };
-const nDays = t => t.days.length || (startDate(t) && parseISO(t.end) ? daysBetween(startDate(t), parseISO(t.end)) + 1 : 0);
+const nDays = t => { t = eff(t); return t.days.length || (startDate(t) && parseISO(t.end) ? daysBetween(startDate(t), parseISO(t.end)) + 1 : 0); };
 function isPast(t) {
   if (t.done === true) return true;
   if (t.done === false) return false;

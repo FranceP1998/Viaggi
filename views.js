@@ -6,6 +6,7 @@
 const tripSort = (a, b) => (a.start || '9999') < (b.start || '9999') ? -1 : 1;
 const countdown = t => {
   const s = startDate(t), e = endDate(t);
+  if (isIdea(t)) return { big: 'Progetto', small: 'non ancora in programma' };
   if (isPast(t)) return { big: 'Concluso', small: e ? 'il ' + fmtDateShort(e) : '' };
   if (!s) return { big: 'Da pianificare', small: 'scegli le date' };
   const k = daysBetween(today(), s);
@@ -19,12 +20,13 @@ const modeChip = m => `<span class="modecell" style="color:${(MODE_STYLE[m] || M
 
 /* ---------- menu a sinistra ---------- */
 function sidebarHTML(cur) {
-  const plan = S.trips.filter(t => !isPast(t)).sort(tripSort), done = S.trips.filter(isPast).sort((a, b) => -tripSort(a, b));
+  const plan = S.trips.filter(t => !isPast(t) && !isIdea(t)).sort(tripSort), idee = S.trips.filter(isIdea).sort(tripSort), done = S.trips.filter(isPast).sort((a, b) => -tripSort(a, b));
   const item = t => `<a class="sitem${cur === t.id ? ' on' : ''}" href="#/t/${t.id}" style="--tc:${t.color}"><i></i><span><b>${esc(t.name)}</b><small>${esc(rangeText(t))}</small></span></a>`;
   return `<div class="brand">${icon('pin', 20)}<b>I miei viaggi</b></div>
   <nav>
     <a class="sitem home${cur === '' ? ' on' : ''}" href="#/">${icon('home', 18)}<span><b>Panoramica</b></span></a>
     <h6>In programma</h6>${plan.length ? plan.map(item).join('') : '<p class="small side-empty">Nessun viaggio in programma.</p>'}
+    ${idee.length ? `<h6>Progetti</h6>${idee.map(item).join('')}` : ''}
     ${done.length ? `<h6>Fatti</h6>${done.map(item).join('')}` : ''}
   </nav>
   <div class="side-foot">
@@ -36,7 +38,7 @@ function sidebarHTML(cur) {
 
 /* ---------- panoramica ---------- */
 function homeView() {
-  const plan = S.trips.filter(t => !isPast(t)).sort(tripSort), done = S.trips.filter(isPast).sort((a, b) => -tripSort(a, b));
+  const plan = S.trips.filter(t => !isPast(t) && !isIdea(t)).sort(tripSort), idee = S.trips.filter(isIdea).sort(tripSort), done = S.trips.filter(isPast).sort((a, b) => -tripSort(a, b));
   const card = t => {
     const c = countdown(t), tot = tripTotal(t);
     return `<a class="tcard" href="#/t/${t.id}" style="--tc:${t.color}"><span class="tc-top">${esc(rangeText(t))}</span><h3 class="disp">${esc(t.name)}</h3>
@@ -49,6 +51,7 @@ function homeView() {
       <button type="button" class="btn" data-a="newTrip">${icon('plus', 16)} Crea il primo viaggio</button></div>`;
   }
   h += `<h2 class="h2">In programma</h2><div class="tgrid">${plan.map(card).join('')}<button type="button" class="tcard add" data-a="newTrip">${icon('plus', 22)}<span>Nuovo viaggio</span></button></div>`;
+  if (idee.length) h += `<h2 class="h2">Progetti</h2><p class="small">Viaggi solo pensati, non ancora in programma: non contano nei costi previsti.</p><div class="tgrid">${idee.map(card).join('')}</div>`;
   if (done.length) {
     h += `<h2 class="h2">Fatti</h2><div class="tgrid">${done.map(card).join('')}</div>${spesePanel(done, 'Spese dei viaggi fatti', true)}`;
   }
@@ -88,9 +91,9 @@ function tripView(t) {
   if (T && T.lines.length) { stats.push([eur(T.total), isPast(t) ? 'speso in tutto' : 'costo totale' + (T.hasEst ? (T.showEst ? ' (con stime)' : ' (senza stime)') : '')]); if (T.hasEst && T.showEst) stats.push([eur(T.estTot), 'di cui stimati']); stats.push([eur(T.perPerson), 'a testa']); if (T.paid) stats.push([eur(T.paid), 'già pagato']); if (T.topay > 1) stats.push([eur(T.topay), 'da pagare']); }
   if (book && book.n) stats.push([book.ok + ' / ' + book.n, 'prenotati']);
   if (M.km && km) stats.push([nf0.format(km) + ' km', 'di spostamenti']);
-  const empty = !t.days.length && !t.costs.length && !t.book.length && !t.flights.legs.length && !t.transport.length && !t.stays.length;
+  const empty = !t.days.length && !t.costs.length && !(t.extras || []).length && !t.book.length && !t.flights.legs.length && !t.transport.length && !t.stays.length;
   return `<section class="hero" style="--tc:${t.color}">
-    <div class="hero-top"><div><p class="eyebrow">${esc(rangeText(t))}</p><h1 class="disp">${esc(t.name)}</h1>${t.intro ? `<p class="sub">${esc(t.intro)}</p>` : ''}</div>
+    <div class="hero-top"><div><p class="eyebrow">${esc(rangeText(t))}${isIdea(t) ? ' <span class="chip">Progetto</span>' : ''}</p><h1 class="disp">${esc(t.name)}</h1>${t.intro ? `<p class="sub">${esc(t.intro)}</p>` : ''}</div>
       <div class="inl"><button type="button" class="btn" data-a="edit">${icon('gear', 16)} Impostazioni</button></div></div>
     <div class="stats">${stats.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('')}</div>
   </section>
@@ -102,7 +105,7 @@ const addB = (label, k, extra = '', cls = '') => `<button type="button" class="b
 const editB = (k, p, label = 'Modifica', cls = 'ghost') => `<button type="button" class="btn sm ${cls}" data-a="editItem" data-k="${k}" data-p="${p}">${icon('edit', 14)} ${label}</button>`;
 function tabHead(tab, t) {
   const h = {
-    itin: addB('Aggiungi un giorno', 'day'), flights: addB('Aggiungi una tratta', 'leg'), transport: addB('Aggiungi un trasporto', 'transport'),
+    itin: addB('Aggiungi un giorno', 'day'), extras: addB('Aggiungi un extra', 'extra'), flights: addB('Aggiungi una tratta', 'leg'), transport: addB('Aggiungi un trasporto', 'transport'),
     stays: addB('Aggiungi un alloggio', 'stay'), costs: addB('Aggiungi una spesa', 'cost') + `<button type="button" class="btn sm ghost" data-a="openRates">Valute e cambi</button>`,
     book: addB('Aggiungi una voce', 'book'), packing: addB('Aggiungi un oggetto', 'pack'), links: addB('Aggiungi un link', 'link'),
     map: `<button type="button" class="btn sm" data-a="pickDay">${icon('pin', 15)} Aggiungi o modifica tappe</button>`
@@ -111,7 +114,7 @@ function tabHead(tab, t) {
   return h[tab] ? `<div class="tabhead">${h[tab]}</div>` : '';
 }
 function tabBody(t, tab, T) {
-  return tabHead(tab, t) + { itin: itinView, flights: flightsView, transport: transportView, stays: staysView, costs: costsView, book: bookView, map: mapView, elev: elevView, km: kmView, packing: packingView, links: linksView }[tab](t, T);
+  return tabHead(tab, t) + { itin: itinView, extras: extrasView, flights: flightsView, transport: transportView, stays: staysView, costs: costsView, book: bookView, map: mapView, elev: elevView, km: kmView, packing: packingView, links: linksView }[tab](t, T);
 }
 const emptyTab = (txt) => `<div class="empty"><p>${txt}</p></div>`;
 
@@ -131,7 +134,7 @@ function itinView(t) {
       <span class="dn">Giorno ${i + 1}<span class="dd">${dt ? fmtDate(dt) : ''}</span></span>
       <span class="dt">${esc(d.title) || 'Giorno ' + (i + 1)}${d.region ? `<span class="dp">${esc(d.region)}</span>` : ''}</span>
       <span class="dc">${cost ? eur(cost) : ''}${d.stops.some(s => has(s.alt)) ? `<small>${Math.round(Math.max(...d.stops.filter(s => has(s.alt)).map(s => +s.alt)))} m max</small>` : ''}</span></summary>
-      <div class="day-body"><div class="inl right">${editB('day', 'days.' + i, 'Modifica il giorno')}</div><div class="cols"><div class="desc">${paras(d.desc) || '<p class="small">Nessuna descrizione.</p>'}${stopsLine(t, i)}</div>
+      <div class="day-body"><div class="inl right">${editB('day', d._p || 'days.' + i, 'Modifica il giorno')}</div><div class="cols"><div class="desc">${paras(d.desc) || '<p class="small">Nessuna descrizione.</p>'}${stopsLine(t, i)}</div>
       <div>${tlHTML(t, d, i)}</div></div></div></details>`;
   }).join('');
 }
@@ -156,13 +159,37 @@ function tlHTML(t, d, di) {
       const a = r.auto, time = a.start == null ? '' : fmtClock(a.start) + (a.end != null ? ' – ' + fmtClock(a.end) : '');
       return li(a.k, time, esc(a.text) + ` <span class="small">· ${a.src}</span>`, 'auto');
     }
-    const x = r.man, tm = r.tm, txt = esc(x.x);
+    const x = r.man, tm = r.tm, txt = esc(x.x) + (x._x ? ` <span class="small">· ${esc(x._x)}</span>` : '');
     if (x.k === 'flight') {
       return li('flight', tm.start != null ? fmtClock(tm.start) : '', 'Decollo' + (txt ? ': ' + txt : '')) + (tm.end != null ? li('flight', fmtClock(tm.end), 'Atterraggio' + (txt ? ': ' + txt : '')) : '');
     }
     const time = tm.start == null ? '' : fmtClock(tm.start) + (tm.end != null ? ' – ' + fmtClock(tm.end) : '');
     return li(x.k, time, txt + (tm.dur != null ? ` <span class="small">· ${fmtMin(tm.dur)}</span>` : ''));
   }).join('')}</ul>`;
+}
+
+/* ---------- esperienze facoltative ---------- */
+const impactText = im => {
+  const parts = [];
+  if (Math.abs(im.eur) >= 0.5) parts.push((im.eur > 0 ? 'costa ' : 'fa risparmiare ') + eur(Math.abs(im.eur)) + ' a testa');
+  if (im.days) parts.push((im.days > 0 ? 'aggiunge ' : 'toglie ') + Math.abs(im.days) + (Math.abs(im.days) === 1 ? ' giorno' : ' giorni'));
+  return parts.length ? (im.on ? 'Scegliendolo ' : 'Togliendolo ') + parts.join(' e ') : (im.on ? 'Scegliendolo non cambia i costi' : 'Togliendolo non cambia i costi');
+};
+function extrasView(t) {
+  const real = t._real || t, ex = real.extras || [];
+  if (!ex.length) return emptyTab('Nessun extra ancora. Un extra è un’attività o un’alternativa che puoi scegliere: se la scegli cambia il programma, i giorni o i costi. Per esempio “Notte a Lima in più” o “Machu Picchu: percorso A o B”.');
+  const groups = []; ex.forEach((e, i) => { const g = e.group || ''; let r = groups.find(x => x.g === g); if (!r) { r = { g, list: [] }; groups.push(r); } r.list.push({ e, i }); });
+  const card = ({ e, i }) => {
+    const im = extraImpact(real, e), days = [...new Set((e.fx || []).map(f => real.days.findIndex(d => d.id === f.day)).filter(j => j >= 0))];
+    const touched = real.days.filter(d => d.showWith === e.id || d.hideWith === e.id).length;
+    return `<div class="infocard xcard${e.on ? ' xon' : ''}"><div class="ic-main"><h4>${esc(e.title || 'Extra senza nome')}</h4>
+      ${e.blurb ? `<p class="small">${esc(e.blurb)}</p>` : ''}
+      <p class="ximp"><b>${esc(impactText(im))}</b></p>
+      ${days.length || touched ? `<p class="small">${days.length ? 'Cambia: ' + days.map(j => esc(real.days[j].title || 'giorno ' + (j + 1))).join(', ') + '.' : ''}${touched ? ' Fa comparire o sparire giorni interi.' : ''}</p>` : ''}
+      <p class="inl"><button type="button" class="btn sm${e.on ? '' : ' ghost'}" data-a="toggleExtra" data-id="${esc(e.id)}" aria-pressed="${e.on}">${e.on ? icon('check', 15) + ' Scelto' : 'Scegli'}</button>${editB('extra', 'extras.' + i)}</p></div></div>`;
+  };
+  return `<p class="small">Scegli cosa fare: programma, giorni e costi del viaggio si aggiornano subito. Le alternative dello stesso gruppo si escludono a vicenda.</p>` +
+    groups.map(g => g.g ? `<h3 class="xgroup">${esc(g.g)}</h3><div class="cards">${g.list.map(card).join('')}</div>` : `<div class="cards">${g.list.map(card).join('')}</div>`).join('');
 }
 
 /* ---------- voli ---------- */
@@ -189,7 +216,7 @@ function transportView(t) {
       <p class="small">${esc(TRANSPORT_TYPES[x.type] || '')}${x.operator ? ' · ' + esc(x.operator) : ''}</p>
       <p>${dt ? fmtDate(dt) : 'Data da decidere'}${x.dep ? ', ' + esc(x.dep) + (x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
       ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}</span></p>` : ''}
-      <p>${statusChip(effStatus(x))}${num(x.acc) > 0 && num(x.paid) == null ? ` <span class="small">acconto ${money(x.cur, num(x.acc))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
+      <p>${statusChip(effStatus(x))}${accText(x) ? ` <span class="small">${esc(accText(x))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('transport', 'transport.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
 const statusChip = s => `<span class="chip ${s === 'todo' || !s ? 'todo' : 'ok'}">${esc(BOOK_STATUS[s] || BOOK_STATUS.todo)}</span>`;
@@ -203,14 +230,14 @@ function staysView(t) {
       <p class="small">${esc(x.city || '')}${x.address ? ' · ' + esc(x.address) : ''}</p>
       <p>${a ? fmtDateShort(a) : '?'} → ${b ? fmtDateShort(b) : '?'}${n ? ` · <b>${n}</b> ${n === 1 ? 'notte' : 'notti'}` : ''}</p>
       ${tot != null ? `<p><b>${money(x.cur, tot)}</b> <span class="small">${x.mode === 'night' ? '(' + money(x.cur, pr) + ' a notte)' : ''}</span></p>` : ''}
-      ${cancelChip(x) ? `<p>${cancelChip(x)}</p>` : ''}<p>${statusChip(effStatus(x))}${num(x.acc) > 0 && num(x.paid) == null ? ` <span class="small">acconto ${money(x.cur, num(x.acc))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('stay', 'stays.' + i)}</p></div></div>`;
+      ${cancelChip(x) ? `<p>${cancelChip(x)}</p>` : ''}<p>${statusChip(effStatus(x))}${accText(x) ? ` <span class="small">${esc(accText(x))}</span>` : ''}${x.ref ? ` <span class="small">codice ${esc(x.ref)}</span>` : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">sito</a>` : ''}</p>${x.notes ? `<p class="small">${esc(x.notes)}</p>` : ''}<p>${editB('stay', 'stays.' + i)}</p></div></div>`;
   }).join('')}</div>`;
 }
 
 /* ---------- costi ---------- */
 function lineEditB(t, l) {                                           // "Modifica" di una riga di costo: apre la scheda da cui arriva
   let k = 'cost', p;
-  if (l.src === 'costs') p = 'costs.' + t.costs.findIndex(c => c.id === l.id);
+  if (l.src === 'costs') p = costPath(t._real || t, l.ref);
   else if (l.src === 'transport') { k = 'transport'; p = 'transport.' + t.transport.findIndex(x => x === l.ref); }
   else if (l.src === 'stays') { k = 'stay'; p = 'stays.' + t.stays.findIndex(x => x === l.ref); }
   else { k = 'opt'; t.flights.legs.forEach((g, gi) => { const j = g.opts.findIndex(x => x === l.ref); if (j >= 0) p = `flights.legs.${gi}.opts.${j}`; }); }
@@ -231,7 +258,7 @@ function costsView(t, T) {
     <tr><td>A testa (${t.people})</td><td>${eur(T.perPerson)}</td></tr>${T.perDay ? `<tr><td>Al giorno</td><td>${eur(T.perDay)}</td></tr>` : ''}</table></div></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Voce</th><th class="r">Importo</th><th class="r">Totale €</th><th></th></tr></thead><tbody>
   ${Object.keys(groups).sort().map(c => `<tr class="sum"><td colspan="2">${esc(c)}</td><td class="r">${eur(sum(groups[c], l => l.off ? 0 : l.eur))}</td><td></td></tr>` + groups[c].map(l => `<tr class="${l.isPaid ? 'paid' : ''}${l.off ? ' dim' : ''}"><td>${esc(l.desc)}${l.day ? ` <span class="small">(giorno ${t.days.findIndex(d => d.id === l.day) + 1})</span>` : ''}</td>
-    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : l.accEur ? `<span class="chip todo">restano ${eur(l.eur - l.accEur)}</span> <span class="small">acconto ${eur(l.accEur)}</span>` : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button> ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
+    <td class="r small">${l.amt != null ? money(l.cur, l.amt, 2) : '–'}${l.scope === 'pp' ? ' a testa' : ''}${l.mult > 1 ? ' × ' + l.mult : ''}</td><td class="r">${eur(l.eur)}${l.real ? '<div class="small">cambio reale</div>' : ''}</td><td class="nw">${l.isPaid ? '<span class="chip ok">pagato</span>' : l.isEst ? '<span class="chip">stima</span>' : l.accEur ? `<span class="chip todo">restano ${eur(l.eur - l.accEur)}</span> <span class="small">acconto ${eur(l.accEur)}</span>` : '<span class="chip todo">da pagare</span>'} <button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(l.id)}">${l.isPaid ? 'annulla' : 'segna pagato'}</button> ${lineEditB(t, l)}</td></tr>`).join('')).join('')}
   </tbody></table></div>`;
 }
 
@@ -248,7 +275,7 @@ function bookView(t) {
     <td>${r.opens ? `<div class="small">apre il ${fmtDateShort(parseISO(r.opens))}</div>` : ''}${r.cancel ? `<div>${r.cancel}</div>` : ''}${deadlineChip(r) || (r.deadline ? `<span class="small">entro ${fmtDateShort(parseISO(r.deadline))}</span>` : '')}</td>
     <td>${!r.manual && r.isPaid ? '<span class="chip ok">pagato</span>' : `<select data-b="${r.path}.status" data-t="str" data-r="1">${opts(r).map(([v, l]) => `<option value="${v}"${r.status === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}
       ${!r.manual && r.lineId && totals(t).lines.some(l => l.id === r.lineId) ? `<button type="button" class="linkbtn" data-a="togglePaid" data-id="${esc(r.lineId)}">${r.isPaid ? 'annulla' : 'segna pagato'}</button>` : ''}</td>
-    <td class="small">${r.acc ? `<div>acconto ${money(r.cur, r.acc)}</div>` : ''}${r.ref ? 'codice ' + esc(r.ref) : ''}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">sito</a>` : ''}</td>
+    <td class="small">${r.accTxt ? `<div>${esc(r.accTxt)}</div>` : ''}${r.ref ? 'codice ' + esc(r.ref) : ''}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">sito</a>` : ''}</td>
     <td>${editB(r.kind, r.path)}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
