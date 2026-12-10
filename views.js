@@ -214,7 +214,7 @@ function transportView(t) {
     const dt = parseISO(x.date), pr = num(x.price);
     const car = x.type === 'car', rdt = parseISO(x.retDate);
     return `<div class="infocard"><div class="ic-ico">${icon(x.type, 24)}</div><div class="ic-main"><h4>${car ? 'Auto a noleggio' + (x.operator ? ' · ' + esc(x.operator) : '') : `${esc(x.from || '?')} ${x.rt ? '⇄' : '→'} ${esc(x.to || '?')}`}</h4>
-      <p class="small">${car ? esc(x.from || '') : esc(TRANSPORT_TYPES[x.type] || '') + (x.operator ? ' · ' + esc(x.operator) : '')}</p>
+      <p class="small">${car ? esc(x.from || '') + (x.diffDrop && x.to ? ' → riconsegna: ' + esc(x.to) : '') : esc(TRANSPORT_TYPES[x.type] || '') + (x.operator ? ' · ' + esc(x.operator) : '')}</p>
       <p>${car ? 'Ritiro: ' : ''}${dt ? fmtDate(dt) : 'data da decidere'}${x.dep ? ', ' + esc(x.dep) + (!car && x.arr ? ' → ' + esc(x.arr) : '') : ''}</p>
       ${car ? `<p>Riconsegna: ${rdt ? fmtDate(rdt) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) : ''}</p>` : x.rt ? `<p>Ritorno: ${x.retDate ? fmtDate(parseISO(x.retDate)) : 'data da decidere'}${x.retDep ? ', ' + esc(x.retDep) + (x.retArr ? ' → ' + esc(x.retArr) : '') : ''}</p>` : ''}
       ${pr != null ? `<p><b>${money(x.cur, pr)}</b> <span class="small">${x.scope === 'sh' ? 'in totale' : 'a testa'}${x.rt && x.type !== 'car' ? (x.rtMode === 'each' ? ' · per ogni tratta' : ' · andata e ritorno') : ''}</span></p>` : ''}

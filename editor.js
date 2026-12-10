@@ -55,7 +55,7 @@ const NEW = {
   opt: () => ({ id: uid(), airline: '', from: '', to: '', dep: '', arr: '', nstops: 0, via: [], dur: '', cur: 'EUR', fares: [NEW.fare('Base')], fare: '', status: 'todo', opens: '', deadline: '', link: '', notes: '', paid: '', ref: '' }),
   fare: name => ({ id: uid(), name: name || '', price: '', incCabin: false, incHold: false, incSeat: false, addCabin: '', addHold: '', addSeat: '', incl: '' }),
   via: () => ({ id: uid(), code: '', arr: '', dep: '' }),
-  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', fuelL: '', fuelPrice: '', fuelCur: '', fuelExtra: '', freeCancel: false, cancelBy: '', cancelTime: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
+  transport: () => ({ id: uid(), type: 'train', from: '', to: '', date: '', dep: '', arr: '', diffDrop: false, rt: false, retDate: '', retDep: '', retArr: '', rtMode: 'one', fuelL: '', fuelPrice: '', fuelCur: '', fuelExtra: '', freeCancel: false, cancelBy: '', cancelTime: '', operator: '', price: '', cur: 'EUR', scope: 'pp', status: 'todo', ref: '', url: '', notes: '', paid: '' }),
   stay: () => ({ id: uid(), name: '', city: '', lat: '', lng: '', alt: '', in: '', out: '', price: '', mode: 'total', cur: 'EUR', scope: 'sh', status: 'todo', freeCancel: false, cancelBy: '', cancelTime: '', ref: '', url: '', address: '', notes: '', paid: '' }),
   pack: () => ({ id: uid(), group: '', text: '', done: false }),
   link: () => ({ id: uid(), label: '', url: '', note: '' })
@@ -195,10 +195,13 @@ function fuelText(t, x) {
 }
 const fuelFields = (t, x, p) => F('Consumo medio (litri ogni 100 km)', p + '.fuelL', x.fuelL, { num: true, cls: 'sm', r: true, ph: 'es. 6,5' })
   + F('Prezzo carburante al litro', p + '.fuelPrice', x.fuelPrice, { num: true, cls: 'sm', r: true, ph: 'es. 1,85' }) + F('Valuta del carburante', p + '.fuelCur', x.fuelCur || x.cur || 'EUR', { type: 'select', opts: curOpts(t), cls: 'sm', r: true })
-  + F('Altri km non in itinerario (facoltativo)', p + '.fuelExtra', x.fuelExtra, { num: true, cls: 'sm', r: true })
+  + F('Km extra (facoltativo)', p + '.fuelExtra', x.fuelExtra, { num: true, cls: 'sm', r: true })
+  + '<p class="small w-all">I km extra sono quelli che farai in più rispetto agli spostamenti scritti nelle tappe: giri locali, gite in giornata non inserite, uscite serali. Si sommano ai km dell’itinerario per stimare il carburante. Se hai già scritto tutto nelle tappe, lascia vuoto.</p>'
   + `<p class="small w-all" data-fuel>${fuelText(t, x)}</p>`;
 const carRow = (t, x, p) => F('Mezzo', p + '.type', x.type, { type: 'select', opts: optsOf(TRANSPORT_TYPES), r: true }) + F('Noleggiatore', p + '.operator', x.operator, { ph: 'es. Hertz' })
-  + F('Dove ritiri e riconsegni (facoltativo)', p + '.from', x.from, { cls: 'w2' })
+  + F(x.diffDrop ? 'Luogo di ritiro' : 'Dove ritiri e riconsegni (facoltativo)', p + '.from', x.from, { cls: 'w2' })
+  + F('Riconsegna in un altro luogo', p + '.diffDrop', !!x.diffDrop, { type: 'check', cls: 'w-all', r: true })
+  + (x.diffDrop ? F('Luogo di riconsegna', p + '.to', x.to, { cls: 'w2' }) : '')
   + F('Data di ritiro', p + '.date', x.date, { type: 'date' }) + F('Ora di ritiro', p + '.dep', x.dep, { type: 'time', cls: 'sm' })
   + F('Data di riconsegna', p + '.retDate', x.retDate, { type: 'date' }) + F('Ora di riconsegna', p + '.retDep', x.retDep, { type: 'time', cls: 'sm' })
   + `<p class="small w-all">Nel programma compare di essere alla riconsegna ${CAR_RETURN_BUFFER} minuti prima dell’orario.</p>`

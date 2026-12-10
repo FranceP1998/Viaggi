@@ -32,7 +32,7 @@ function linesOf(t) {
 }
 /* carburante di un'auto a noleggio: km in auto dell'itinerario (strada vera, stima o scritti a mano) × consumo × prezzo al litro.
    Se il noleggio ha data di ritiro e di riconsegna conta solo il periodo; altrimenti tutti i tragitti in auto. */
-const transportName = x => x.type === 'car' ? 'Auto a noleggio' + (x.operator ? ' ' + x.operator : '') + (x.from ? ': ' + x.from : '') : (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?');
+const transportName = x => x.type === 'car' ? 'Auto a noleggio' + (x.operator ? ' ' + x.operator : '') + (x.from ? ': ' + x.from + (x.diffDrop && x.to ? ' → ' + x.to : '') : '') : (TRANSPORT_TYPES[x.type] || 'Trasporto') + ': ' + (x.from || '?') + ' → ' + (x.to || '?');
 function fuelOf(t, x) {
   if (x.type !== 'car') return null;
   const l100 = num(x.fuelL), pr = num(x.fuelPrice), cur = x.fuelCur || x.cur || 'EUR'; if (!(l100 > 0) || !(pr > 0)) return null;
@@ -265,11 +265,11 @@ function autoItems(t) {
   if (M.transport) t.transport.forEach(x => {
     const i = dayIdxOf(t, x.date);
     if (x.type === 'car') {                                             // auto a noleggio: ritiro e riconsegna (si arriva un po' prima)
-      const where = (x.operator ? ' · ' + x.operator : '') + (x.from ? ' · ' + x.from : '');
-      if (i >= 0) L.push({ di: i, start: parseT(x.dep), k: 'move', src: 'Trasporti', text: 'Ritiro auto a noleggio' + where, pos: 'end' });
+      const op = x.operator ? ' · ' + x.operator : '', pick = x.from ? ' · ' + x.from : '', drop = x.diffDrop ? (x.to ? ' · ' + x.to : '') : pick;
+      if (i >= 0) L.push({ di: i, start: parseT(x.dep), k: 'move', src: 'Trasporti', text: 'Ritiro auto a noleggio' + op + pick, pos: 'end' });
       const r = dayIdxOf(t, x.retDate); if (r < 0) return;
       const rd = parseT(x.retDep);
-      L.push({ di: r, start: rd == null ? null : Math.max(0, rd - CAR_RETURN_BUFFER), k: 'move', src: 'Trasporti', text: rd == null ? 'Riconsegna auto a noleggio' + where : `Essere alla riconsegna dell’auto (riconsegna alle ${fmtClock(rd)}, ${CAR_RETURN_BUFFER} min prima)` + where, pos: 'end' });
+      L.push({ di: r, start: rd == null ? null : Math.max(0, rd - CAR_RETURN_BUFFER), k: 'move', src: 'Trasporti', text: rd == null ? 'Riconsegna auto a noleggio' + op + drop : `Essere alla riconsegna dell’auto (riconsegna alle ${fmtClock(rd)}, ${CAR_RETURN_BUFFER} min prima)` + op + drop, pos: 'end' });
       return;
     }
     if (i < 0) return;

@@ -92,7 +92,7 @@ Nella scheda di un trasporto spunta "Andata e ritorno": compaiono data e orari d
 
 Nei Trasporti scegli "Auto a noleggio": non ha "Da A" ma **data e ora di ritiro** e **data e ora di riconsegna**. Nel programma compaiono il ritiro e, il giorno della riconsegna, "essere alla riconsegna" **45 minuti prima** dell'orario (si cambia con `CAR_RETURN_BUFFER` in `core.js`).
 
-Scrivi il **consumo medio** (litri ogni 100 km), il **prezzo del carburante al litro** e la sua **valuta** (può essere diversa da quella del noleggio, per esempio dirham in Marocco). Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km scritti a mano nella tappa) tra ritiro e riconsegna e mette nei costi una voce **Carburante stimato**, tra le stime. "Altri km" serve per giri non scritti nell'itinerario.
+Se riconsegni in un posto diverso spunta **Riconsegna in un altro luogo** e scrivi dove. Scrivi il **consumo medio** (litri ogni 100 km), il **prezzo del carburante al litro** e la sua **valuta** (può essere diversa da quella del noleggio, per esempio dirham in Marocco). Il sito somma i km dei tragitti "Auto" delle tappe (strada vera calcolata da sola, oppure stima in linea d'aria, oppure i km scritti a mano nella tappa) tra ritiro e riconsegna e mette nei costi una voce **Carburante stimato**, tra le stime. "Km extra" sono i km in più rispetto alle tappe (giri locali, gite non inserite): si sommano per stimare il carburante.
 
 ## Cancellazione gratuita
 
