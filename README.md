@@ -128,3 +128,7 @@ Attiva la scheda da Impostazioni → "Cosa include il viaggio". Un **extra** è 
 ## File
 
 - `index.html`: aspetto. `core.js`: dati e salvataggio. `flights.js`: scali, fusi orari, tariffe. `calc.js`: costi, km, itinerario automatico. `editor.js`: modalità Pianifica. `views.js`: dashboard. `templates.js`: modelli di viaggio (Perù). `main.js`: pulsanti e navigazione. `manifest.webmanifest`, `sw.js` e `icons/`: servono per usarlo come app e offline. `Code.gs`: script per Drive.
+
+## Categorie dell'itinerario
+Oltre a Visita, Spostamento, Volo, Pasto, Notte e Nota ci sono **Attività** (voce generica, per es. il controllo passaporti all'arrivo) e **Tempo libero** (se non scrivi nulla compare già la dicitura "Tempo libero"; puoi anche scrivere cosa fai).
+I voli diretti non ripetono più la durata totale; l'atterraggio automatico mostra la città (es. "Marrakech (RAK)") per gli aeroporti più comuni, altrimenti solo il codice.

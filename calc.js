@@ -269,10 +269,10 @@ function autoItems(t) {
     S_.segs.forEach((sg, i) => {
       const i1 = dayIdxOf(t, (sg.dep || '').slice(0, 10) || (i === 0 ? leg.date : '')), i2 = dayIdxOf(t, (sg.arr || '').slice(0, 10) || (i === 0 ? leg.date : ''));
       const head = o.airline || '';
-      const tail = i === 0 ? (n > 1 ? ' · ' + (n - 1) + (n - 1 === 1 ? ' scalo' : ' scali') : '') + (S_.total != null && !S_.bad ? ' · durata totale ' + fmtMin(S_.total) : '') : '';
+      const tail = i === 0 && n > 1 ? ' · ' + (n - 1) + (n - 1 === 1 ? ' scalo' : ' scali') + (S_.total != null && !S_.bad ? ' · durata totale ' + fmtMin(S_.total) : '') : '';   // volo diretto: la durata c'è già nelle parentesi
       if (i1 >= 0) L.push({ di: i1, start: parseT((sg.dep || '').slice(11)), k: 'flight', src: 'Voli', text: 'Decollo: ' + [head, sg.from + ' → ' + sg.to].filter(Boolean).join(' · ') + (sg.min != null && sg.min > 0 ? ' (' + fmtMin(sg.min) + ' di volo)' : '') + tail, pos: 'end' });
       const lay = i < n - 1 ? S_.lay[i] : null;
-      if (i2 >= 0) L.push({ di: i2, start: parseT((sg.arr || '').slice(11)), k: 'flight', src: 'Voli', text: 'Atterraggio a ' + sg.to + (i < n - 1 ? ' · scalo' + (lay != null && lay >= 0 ? ' di ' + fmtMin(lay) : '') : ''), pos: 'end' });
+      if (i2 >= 0) L.push({ di: i2, start: parseT((sg.arr || '').slice(11)), k: 'flight', src: 'Voli', text: 'Atterraggio a ' + placeOf(sg.to) + (i < n - 1 ? ' · scalo' + (lay != null && lay >= 0 ? ' di ' + fmtMin(lay) : '') : ''), pos: 'end' });
     });
   });
   if (M.transport) t.transport.forEach(x => {

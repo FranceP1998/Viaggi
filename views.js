@@ -164,7 +164,7 @@ function tlHTML(t, d, di) {
       return li('flight', tm.start != null ? fmtClock(tm.start) : '', 'Decollo' + (txt ? ': ' + txt : '')) + (tm.end != null ? li('flight', fmtClock(tm.end), 'Atterraggio' + (txt ? ': ' + txt : '')) : '');
     }
     const time = tm.start == null ? '' : fmtClock(tm.start) + (tm.end != null ? ' – ' + fmtClock(tm.end) : '');
-    return li(x.k, time, txt + (tm.dur != null ? ` <span class="small">· ${fmtMin(tm.dur)}</span>` : ''));
+    return li(x.k, time, (txt || (x.k === 'free' || x.k === 'act' ? KINDS[x.k] : '')) + (tm.dur != null ? ` <span class="small">· ${fmtMin(tm.dur)}</span>` : ''));
   }).join('')}</ul>`;
 }
 
